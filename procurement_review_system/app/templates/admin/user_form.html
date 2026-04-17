@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="card">
+  <div class="card-header">{{ '编辑用户' if user else '新增用户' }}</div>
+  <div class="card-body">
+    <form method="post" class="row g-3">
+      <div class="col-md-6">
+        <label class="form-label">用户名</label>
+        <input class="form-control" name="username" value="{{ user.username if user else '' }}" {% if user %}readonly{% endif %} required>
+      </div>
+      <div class="col-md-6">
+        <label class="form-label">姓名</label>
+        <input class="form-control" name="full_name" value="{{ user.full_name if user else '' }}" required>
+      </div>
+      <div class="col-md-4">
+        <label class="form-label">部门</label>
+        <input class="form-control" name="department" value="{{ user.department if user else '' }}">
+      </div>
+      <div class="col-md-4">
+        <label class="form-label">联系电话</label>
+        <input class="form-control" name="phone" value="{{ user.phone if user else '' }}">
+      </div>
+      <div class="col-md-4">
+        <label class="form-label">邮箱</label>
+        <input class="form-control" name="email" value="{{ user.email if user else '' }}">
+      </div>
+      <div class="col-md-6">
+        <label class="form-label">密码{% if user %}（留空则不修改）{% endif %}</label>
+        <input class="form-control" type="password" name="password" {% if not user %}required{% endif %}>
+      </div>
+      <div class="col-md-6">
+        <label class="form-label d-block">角色</label>
+        {% for role in roles %}
+        <div class="form-check form-check-inline">
+          <input class="form-check-input" type="checkbox" name="roles" value="{{ role.name }}" {% if user and role in user.roles %}checked{% endif %}>
+          <label class="form-check-label">{{ role.name }}</label>
+        </div>
+        {% endfor %}
+      </div>
+      <div class="col-md-4">
+        <div class="form-check mt-4">
+          <input class="form-check-input" type="checkbox" name="is_active" value="1" {% if not user or user.is_active %}checked{% endif %}>
+          <label class="form-check-label">启用账号</label>
+        </div>
+      </div>
+      <div class="col-12">
+        <button class="btn btn-primary">保存</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}

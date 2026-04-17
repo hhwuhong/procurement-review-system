@@ -1,0 +1,124 @@
+body {
+  background: #f3f6fb;
+  color: #1f2937;
+}
+
+.app-shell {
+  display: flex;
+  min-height: 100vh;
+}
+
+.sidebar {
+  width: 250px;
+  background: linear-gradient(180deg, #123a6d 0%, #0b2748 100%);
+  color: #fff;
+  padding: 24px 16px;
+}
+
+.sidebar-brand {
+  font-size: 1.15rem;
+  font-weight: 700;
+  margin-bottom: 24px;
+}
+
+.sidebar .nav-link {
+  color: rgba(255, 255, 255, 0.9);
+  border-radius: 10px;
+  margin-bottom: 8px;
+}
+
+.sidebar .nav-link:hover {
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
+}
+
+.main-content {
+  flex: 1;
+  min-width: 0;
+}
+
+.topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: #fff;
+  border-bottom: 1px solid #e5e7eb;
+  padding: 16px 24px;
+}
+
+.card {
+  border: 0;
+  border-radius: 14px;
+  box-shadow: 0 6px 18px rgba(15, 23, 42, 0.05);
+}
+
+.stat-card {
+  background: linear-gradient(135deg, #ffffff 0%, #eef4ff 100%);
+}
+
+.stat-card.danger {
+  background: linear-gradient(135deg, #fff3f2 0%, #ffe4e1 100%);
+}
+
+.stat-label {
+  color: #64748b;
+  font-size: 0.9rem;
+}
+
+.stat-value {
+  font-size: 1.8rem;
+  font-weight: 700;
+  margin-top: 6px;
+}
+
+.login-page {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(circle at top, #d7e8ff 0%, #f3f6fb 45%, #e9eef7 100%);
+}
+
+.login-card {
+  width: min(420px, 92vw);
+  border-radius: 18px;
+}
+
+.parsed-text {
+  white-space: pre-wrap;
+  font-size: 0.92rem;
+  line-height: 1.7;
+  background: #0f172a;
+  color: #e2e8f0;
+  border-radius: 12px;
+  padding: 16px;
+}
+
+.preview-sections {
+  max-height: 65vh;
+  overflow-y: auto;
+}
+
+.risk {
+  display: inline-block;
+  min-width: 52px;
+  text-align: center;
+  padding: 4px 10px;
+  border-radius: 999px;
+  color: #fff;
+  font-size: 0.85rem;
+}
+
+.risk-高 { background: #dc2626; }
+.risk-中 { background: #ea580c; }
+.risk-低 { background: #64748b; }
+
+@media (max-width: 992px) {
+  .app-shell {
+    display: block;
+  }
+
+  .sidebar {
+    width: 100%;
+  }
+}

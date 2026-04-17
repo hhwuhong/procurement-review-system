@@ -1,0 +1,29 @@
+请对以下采购文件内容进行专业评审，并严格按 JSON 返回。
+
+项目名称：{project_name}
+项目编号：{project_code}
+采购方式：{procurement_method}
+项目类别：{project_category}
+申报部门：{department}
+
+待评审文本如下：
+{document_text}
+
+请返回：
+{{
+  "summary": "综合结论",
+  "issues": [
+    {{
+      "issue_no": "1",
+      "dimension": "法规",
+      "section": "章节名称",
+      "source_text": "引用的原文片段",
+      "problem": "问题描述",
+      "risk_level": "高",
+      "basis": "判断依据；若依据不足请写：依据不足，建议人工确认",
+      "suggestion": "修改建议",
+      "required_fix": true,
+      "confidence": 0.88
+    }}
+  ]
+}}

@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="row g-3 mb-4">
+  <div class="col-md-2"><div class="card stat-card"><div class="card-body"><div class="stat-label">项目总数</div><div class="stat-value">{{ stats.cards.total_projects }}</div></div></div></div>
+  <div class="col-md-2"><div class="card stat-card"><div class="card-body"><div class="stat-label">已评审项目</div><div class="stat-value">{{ stats.cards.reviewed_projects }}</div></div></div></div>
+  <div class="col-md-2"><div class="card stat-card"><div class="card-body"><div class="stat-label">待整改项目</div><div class="stat-value">{{ stats.cards.pending_rectify }}</div></div></div></div>
+  <div class="col-md-2"><div class="card stat-card"><div class="card-body"><div class="stat-label">已完成项目</div><div class="stat-value">{{ stats.cards.completed }}</div></div></div></div>
+  <div class="col-md-2"><div class="card stat-card"><div class="card-body"><div class="stat-label">问题总数</div><div class="stat-value">{{ stats.cards.total_issues }}</div></div></div></div>
+  <div class="col-md-2"><div class="card stat-card danger"><div class="card-body"><div class="stat-label">高风险问题</div><div class="stat-value">{{ stats.cards.high_risk }}</div></div></div></div>
+</div>
+<div class="row g-3">
+  <div class="col-lg-6">
+    <div class="card">
+      <div class="card-header">评审维度问题分布</div>
+      <div class="card-body"><canvas id="dimensionChart" height="240"></canvas></div>
+    </div>
+  </div>
+  <div class="col-lg-6">
+    <div class="card">
+      <div class="card-header">项目状态分布</div>
+      <div class="card-body"><canvas id="statusChart" height="240"></canvas></div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+new Chart(document.getElementById('dimensionChart'), {
+  type: 'bar',
+  data: {
+    labels: {{ stats.dimension_labels | tojson }},
+    datasets: [{ label: '问题数量', data: {{ stats.dimension_values | tojson }}, backgroundColor: '#1d4ed8' }]
+  }
+});
+new Chart(document.getElementById('statusChart'), {
+  type: 'doughnut',
+  data: {
+    labels: {{ stats.status_labels | tojson }},
+    datasets: [{ data: {{ stats.status_values | tojson }}, backgroundColor: ['#1d4ed8','#f97316','#ef4444','#10b981','#64748b','#0f766e','#7c3aed'] }]
+  }
+});
+</script>
+{% endblock %}

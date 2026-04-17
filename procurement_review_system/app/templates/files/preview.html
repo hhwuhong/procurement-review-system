@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="card mb-3">
+  <div class="card-header">文本解析预览 - {{ file_record.original_filename }}</div>
+  <div class="card-body">
+    <div class="row g-3">
+      <div class="col-md-4"><strong>解析器：</strong>{{ file_record.parsed_document.parser_name }}</div>
+      <div class="col-md-4"><strong>文件类型：</strong>{{ file_record.file_ext }}</div>
+      <div class="col-md-4"><strong>版本号：</strong>V{{ file_record.version_no }}</div>
+    </div>
+    {% if preview.warnings %}
+    <div class="alert alert-warning mt-3">
+      {% for item in preview.warnings %}<div>{{ item }}</div>{% endfor %}
+    </div>
+    {% endif %}
+  </div>
+</div>
+<div class="row g-3">
+  <div class="col-lg-4">
+    <div class="card">
+      <div class="card-header">章节预览</div>
+      <div class="card-body preview-sections">
+        {% for section in preview.sections %}
+        <div class="mb-3">
+          <div class="fw-semibold">{{ section.title }}</div>
+          <div class="small text-muted">{{ section.content[:120] }}</div>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+  <div class="col-lg-8">
+    <div class="card">
+      <div class="card-header">全文文本</div>
+      <div class="card-body">
+        <pre class="parsed-text mb-0">{{ preview.text }}</pre>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

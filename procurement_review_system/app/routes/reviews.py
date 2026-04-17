@@ -1,0 +1,149 @@
+from flask import Blueprint, flash, g, redirect, render_template, request, send_file, session, url_for
+
+from app.extensions import db
+from app.models import Project, ReviewBatch, ReviewIssue
+from app.services.export_service import ExportService
+from app.services.log_service import LogService
+from app.services.rectification_service import RectificationService
+from app.services.review_service import ReviewService
+from app.utils.auth import login_required, role_required
+from app.utils.constants import RECTIFICATION_STATUSES, REVIEW_DIMENSIONS, RISK_LEVELS
+
+
+review_bp = Blueprint("reviews", __name__)
+
+
+@review_bp.route("/project/<int:project_id>/start", methods=["POST"])
+@login_required
+@role_required("admin", "operator")
+def start_review(project_id):
+    project = Project.query.get_or_404(project_id)
+    review_type = request.form.get("review_type", "初审")
+    source_batch_id = request.form.get("source_batch_id", type=int)
+    if review_type == "复审":
+        if not source_batch_id:
+            flash("发起复审时必须选择关联的原评审批次。", "warning")
+            return redirect(url_for("projects.project_detail", project_id=project_id))
+        source_batch = db.session.get(ReviewBatch, source_batch_id)
+        if not source_batch or source_batch.project_id != project.id:
+            flash("所选原评审批次无效，请重新选择。", "warning")
+            return redirect(url_for("projects.project_detail", project_id=project_id))
+    try:
+        batch = ReviewService().start_review(project, session["user_id"], review_type, source_batch_id)
+        LogService.record_operation(g.current_user, "发起评审", "智能评审", f"项目 {project.name} 生成批次 {batch.batch_no}")
+        flash("评审完成。", "success")
+        return redirect(url_for("reviews.batch_detail", batch_id=batch.id))
+    except Exception as exc:  # noqa: BLE001
+        flash(str(exc), "danger")
+        return redirect(url_for("projects.project_detail", project_id=project_id))
+
+
+@review_bp.route("/batch/<int:batch_id>")
+@login_required
+def batch_detail(batch_id):
+    batch = ReviewBatch.query.get_or_404(batch_id)
+    dimension = request.args.get("dimension", "")
+    risk_level = request.args.get("risk_level", "")
+    query = ReviewIssue.query.filter_by(review_batch_id=batch.id)
+    if dimension:
+        query = query.filter_by(dimension=dimension)
+    if risk_level:
+        query = query.filter_by(risk_level=risk_level)
+    issues = query.order_by(ReviewIssue.issue_no.asc()).all()
+    compare_result = None
+    if batch.review_type == "复审" and batch.source_batch:
+        from app.services.comparison_service import compare_reviews
+
+        compare_result = compare_reviews(batch.source_batch, batch)
+    return render_template(
+        "reviews/detail.html",
+        batch=batch,
+        issues=issues,
+        dimensions=REVIEW_DIMENSIONS,
+        risk_levels=RISK_LEVELS,
+        selected_dimension=dimension,
+        selected_risk=risk_level,
+        compare_result=compare_result,
+        rectification_statuses=RECTIFICATION_STATUSES,
+    )
+
+
+@review_bp.route("/issues/<int:issue_id>", methods=["GET", "POST"])
+@login_required
+@role_required("admin", "operator", "dept_user")
+def issue_detail(issue_id):
+    issue = ReviewIssue.query.get_or_404(issue_id)
+    if request.method == "POST":
+        try:
+            RectificationService.submit_issue_rectification(
+                issue,
+                request.form.get("status", ""),
+                request.form.get("description", ""),
+                session["user_id"],
+            )
+            issue.review_batch.project.status = "待复审"
+            db.session.commit()
+            LogService.record_operation(g.current_user, "整改反馈", "整改管理", f"提交问题 {issue.issue_no} 整改说明")
+            flash("整改反馈已提交。", "success")
+            return redirect(url_for("reviews.issue_detail", issue_id=issue.id))
+        except Exception as exc:  # noqa: BLE001
+            flash(str(exc), "danger")
+    return render_template("rectifications/issue_detail.html", issue=issue, statuses=RECTIFICATION_STATUSES)
+
+
+@review_bp.route("/batch/<int:batch_id>/rectify", methods=["GET", "POST"])
+@login_required
+@role_required("admin", "operator", "dept_user")
+def batch_rectify(batch_id):
+    batch = ReviewBatch.query.get_or_404(batch_id)
+    if request.method == "POST":
+        submitted_count = 0
+        for issue in batch.issues:
+            status = request.form.get(f"status_{issue.id}", "").strip()
+            description = request.form.get(f"description_{issue.id}", "").strip()
+            if status and description:
+                try:
+                    RectificationService.submit_issue_rectification(issue, status, description, session["user_id"])
+                    submitted_count += 1
+                except ValueError:
+                    continue
+        if submitted_count:
+            batch.project.status = "待复审"
+            db.session.commit()
+        flash("批量整改结果已提交。", "success")
+        return redirect(url_for("reviews.batch_detail", batch_id=batch.id))
+    return render_template("rectifications/batch.html", batch=batch, statuses=RECTIFICATION_STATUSES)
+
+
+@review_bp.route("/batch/<int:batch_id>/export")
+@login_required
+def export_batch(batch_id):
+    batch = ReviewBatch.query.get_or_404(batch_id)
+    output = ExportService.export_issues_to_excel(batch.project, batch)
+    return send_file(
+        output,
+        as_attachment=True,
+        download_name=f"{batch.batch_no}_问题清单.xlsx",
+        mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    )
+
+
+@review_bp.route("/batch/<int:batch_id>/report")
+@login_required
+def batch_report(batch_id):
+    batch = ReviewBatch.query.get_or_404(batch_id)
+    risk_stats = {
+        "高": sum(1 for issue in batch.issues if issue.risk_level == "高"),
+        "中": sum(1 for issue in batch.issues if issue.risk_level == "中"),
+        "低": sum(1 for issue in batch.issues if issue.risk_level == "低"),
+    }
+    rectification_stats = {
+        "已反馈": sum(1 for issue in batch.issues if issue.rectifications),
+        "未反馈": sum(1 for issue in batch.issues if not issue.rectifications),
+    }
+    return render_template(
+        "reviews/report.html",
+        batch=batch,
+        risk_stats=risk_stats,
+        rectification_stats=rectification_stats,
+    )

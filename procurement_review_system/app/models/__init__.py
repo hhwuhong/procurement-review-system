@@ -1,0 +1,181 @@
+from __future__ import annotations
+
+from datetime import datetime
+
+from werkzeug.security import generate_password_hash
+
+from app.extensions import db
+
+
+class TimestampMixin:
+    created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
+    updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
+
+
+class UserRole(db.Model):
+    __tablename__ = "user_roles"
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=False)
+    role_id = db.Column(db.Integer, db.ForeignKey("roles.id"), nullable=False)
+
+
+class Role(TimestampMixin, db.Model):
+    __tablename__ = "roles"
+    id = db.Column(db.Integer, primary_key=True)
+    name = db.Column(db.String(50), unique=True, nullable=False)
+    description = db.Column(db.String(255))
+
+
+class User(TimestampMixin, db.Model):
+    __tablename__ = "users"
+    id = db.Column(db.Integer, primary_key=True)
+    username = db.Column(db.String(50), unique=True, nullable=False, index=True)
+    full_name = db.Column(db.String(100), nullable=False)
+    password_hash = db.Column(db.String(255), nullable=False)
+    department = db.Column(db.String(100))
+    phone = db.Column(db.String(30))
+    email = db.Column(db.String(100))
+    is_active = db.Column(db.Boolean, default=True, nullable=False)
+    roles = db.relationship("Role", secondary="user_roles", backref=db.backref("users", lazy="dynamic"))
+
+    def set_password(self, password: str):
+        self.password_hash = generate_password_hash(password, method="pbkdf2:sha256")
+
+    def has_role(self, role_name: str) -> bool:
+        return any(role.name == role_name for role in self.roles)
+
+
+class Project(TimestampMixin, db.Model):
+    __tablename__ = "projects"
+    id = db.Column(db.Integer, primary_key=True)
+    name = db.Column(db.String(200), nullable=False)
+    project_code = db.Column(db.String(100), unique=True, nullable=False, index=True)
+    procurement_method = db.Column(db.String(100), nullable=False)
+    project_category = db.Column(db.String(100), nullable=False)
+    budget_amount = db.Column(db.Numeric(14, 2), default=0)
+    department = db.Column(db.String(100), nullable=False)
+    operator_name = db.Column(db.String(100), nullable=False)
+    contact_phone = db.Column(db.String(30))
+    description = db.Column(db.Text)
+    status = db.Column(db.String(50), nullable=False, default="草稿", index=True)
+    created_by = db.Column(db.Integer, db.ForeignKey("users.id"))
+
+    files = db.relationship("ProjectFile", backref="project", lazy=True, cascade="all, delete-orphan")
+    review_batches = db.relationship("ReviewBatch", backref="project", lazy=True, cascade="all, delete-orphan")
+
+
+class ProjectFile(TimestampMixin, db.Model):
+    __tablename__ = "project_files"
+    id = db.Column(db.Integer, primary_key=True)
+    project_id = db.Column(db.Integer, db.ForeignKey("projects.id"), nullable=False, index=True)
+    file_name = db.Column(db.String(255), nullable=False)
+    original_filename = db.Column(db.String(255), nullable=False)
+    file_type = db.Column(db.String(50), nullable=False)  # main/attachment/revision
+    file_ext = db.Column(db.String(20), nullable=False)
+    file_path = db.Column(db.String(500), nullable=False)
+    version_no = db.Column(db.Integer, default=1, nullable=False)
+    is_current = db.Column(db.Boolean, default=True, nullable=False)
+    is_deleted = db.Column(db.Boolean, default=False, nullable=False)
+    uploaded_by = db.Column(db.Integer, db.ForeignKey("users.id"))
+    remark = db.Column(db.String(255))
+
+    parsed_document = db.relationship("ParsedDocument", backref="project_file", uselist=False, cascade="all, delete-orphan")
+
+
+class ParsedDocument(TimestampMixin, db.Model):
+    __tablename__ = "parsed_documents"
+    id = db.Column(db.Integer, primary_key=True)
+    project_file_id = db.Column(db.Integer, db.ForeignKey("project_files.id"), nullable=False, unique=True)
+    text_content = db.Column(db.Text)
+    sections_json = db.Column(db.Text)
+    metadata_json = db.Column(db.Text)
+    warnings_json = db.Column(db.Text)
+    parser_name = db.Column(db.String(100))
+    is_scanned_hint = db.Column(db.Boolean, default=False, nullable=False)
+
+
+class ReviewBatch(TimestampMixin, db.Model):
+    __tablename__ = "review_batches"
+    id = db.Column(db.Integer, primary_key=True)
+    project_id = db.Column(db.Integer, db.ForeignKey("projects.id"), nullable=False, index=True)
+    project_file_id = db.Column(db.Integer, db.ForeignKey("project_files.id"), nullable=False)
+    batch_no = db.Column(db.String(50), nullable=False, unique=True, index=True)
+    review_type = db.Column(db.String(20), default="初审", nullable=False)
+    source_batch_id = db.Column(db.Integer, db.ForeignKey("review_batches.id"))
+    status = db.Column(db.String(50), default="处理中", nullable=False)
+    summary = db.Column(db.Text)
+    conclusion = db.Column(db.Text)
+    total_issues = db.Column(db.Integer, default=0)
+    high_risk_count = db.Column(db.Integer, default=0)
+    medium_risk_count = db.Column(db.Integer, default=0)
+    low_risk_count = db.Column(db.Integer, default=0)
+    error_message = db.Column(db.String(500))
+    created_by = db.Column(db.Integer, db.ForeignKey("users.id"))
+
+    issues = db.relationship("ReviewIssue", backref="review_batch", lazy=True, cascade="all, delete-orphan")
+    source_batch = db.relationship("ReviewBatch", remote_side=[id], uselist=False)
+
+
+class ReviewIssue(TimestampMixin, db.Model):
+    __tablename__ = "review_issues"
+    id = db.Column(db.Integer, primary_key=True)
+    review_batch_id = db.Column(db.Integer, db.ForeignKey("review_batches.id"), nullable=False, index=True)
+    issue_no = db.Column(db.String(50), nullable=False, index=True)
+    dimension = db.Column(db.String(50), nullable=False, index=True)
+    section = db.Column(db.String(255))
+    source_text = db.Column(db.Text)
+    problem = db.Column(db.Text, nullable=False)
+    risk_level = db.Column(db.String(20), nullable=False, index=True)
+    basis = db.Column(db.Text)
+    suggestion = db.Column(db.Text)
+    required_fix = db.Column(db.Boolean, default=True, nullable=False)
+    confidence = db.Column(db.Float, default=0.0)
+    comparison_status = db.Column(db.String(20), default="待判定")
+
+    rectifications = db.relationship("Rectification", backref="issue", lazy=True, cascade="all, delete-orphan")
+
+
+class Rectification(TimestampMixin, db.Model):
+    __tablename__ = "rectifications"
+    id = db.Column(db.Integer, primary_key=True)
+    issue_id = db.Column(db.Integer, db.ForeignKey("review_issues.id"), nullable=False, index=True)
+    status = db.Column(db.String(30), nullable=False)
+    description = db.Column(db.Text, nullable=False)
+    submitted_by = db.Column(db.Integer, db.ForeignKey("users.id"))
+
+
+class OperationLog(db.Model):
+    __tablename__ = "operation_logs"
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("users.id"))
+    username = db.Column(db.String(100))
+    action_type = db.Column(db.String(50), nullable=False)
+    module = db.Column(db.String(50), nullable=False)
+    summary = db.Column(db.String(255), nullable=False)
+    ip_address = db.Column(db.String(50))
+    created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
+
+
+class LLMCallLog(db.Model):
+    __tablename__ = "llm_call_logs"
+    id = db.Column(db.Integer, primary_key=True)
+    model_name = db.Column(db.String(100))
+    request_summary = db.Column(db.Text)
+    response_summary = db.Column(db.Text)
+    success = db.Column(db.Boolean, default=False, nullable=False)
+    error_message = db.Column(db.String(500))
+    duration_ms = db.Column(db.Integer)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
+
+
+def seed_default_roles():
+    default_roles = {
+        "admin": "管理员",
+        "operator": "采购办经办人",
+        "dept_user": "责任部门用户",
+    }
+    for name, desc in default_roles.items():
+        role = Role.query.filter_by(name=name).first()
+        if not role:
+            db.session.add(Role(name=name, description=desc))
+    db.session.commit()

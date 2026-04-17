@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="card">
+  <div class="card-header">批量整改反馈 - {{ batch.batch_no }}</div>
+  <div class="card-body">
+    <form method="post">
+      {% for issue in batch.issues %}
+      <div class="border rounded p-3 mb-3">
+        <div class="d-flex justify-content-between align-items-start">
+          <div>
+            <div class="fw-semibold">{{ issue.issue_no }} / {{ issue.dimension }} / <span class="risk risk-{{ issue.risk_level }}">{{ issue.risk_level }}</span></div>
+            <div class="mt-2">{{ issue.problem }}</div>
+          </div>
+          <a href="{{ url_for('reviews.issue_detail', issue_id=issue.id) }}" class="btn btn-sm btn-outline-secondary">单独处理</a>
+        </div>
+        <div class="row g-3 mt-2">
+          <div class="col-md-3">
+            <select name="status_{{ issue.id }}" class="form-select">
+              <option value="">请选择处理状态</option>
+              {% for item in statuses %}
+              <option value="{{ item }}">{{ item }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="col-md-9">
+            <textarea name="description_{{ issue.id }}" class="form-control" rows="3" placeholder="填写整改说明、不采纳原因或无法整改说明"></textarea>
+          </div>
+        </div>
+      </div>
+      {% endfor %}
+      <button class="btn btn-primary">提交批量整改</button>
+    </form>
+  </div>
+</div>
+{% endblock %}

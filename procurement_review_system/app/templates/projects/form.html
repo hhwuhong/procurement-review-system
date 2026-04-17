@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="card">
+  <div class="card-header">{{ '编辑项目' if project else '新建项目' }}</div>
+  <div class="card-body">
+    <form method="post" class="row g-3">
+      <div class="col-md-6">
+        <label class="form-label">项目名称</label>
+        <input class="form-control" name="name" value="{{ project.name if project else '' }}" required>
+      </div>
+      <div class="col-md-6">
+        <label class="form-label">项目编号</label>
+        <input class="form-control" name="project_code" value="{{ project.project_code if project else '' }}" required>
+      </div>
+      <div class="col-md-4">
+        <label class="form-label">采购方式</label>
+        <select class="form-select" name="procurement_method" required>
+          {% for item in methods %}
+          <option value="{{ item }}" {% if project and project.procurement_method == item %}selected{% endif %}>{{ item }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-md-4">
+        <label class="form-label">项目类别</label>
+        <input class="form-control" name="project_category" value="{{ project.project_category if project else '' }}" required>
+      </div>
+      <div class="col-md-4">
+        <label class="form-label">预算金额</label>
+        <input class="form-control" name="budget_amount" type="number" step="0.01" value="{{ project.budget_amount if project else '' }}">
+      </div>
+      <div class="col-md-4">
+        <label class="form-label">申报部门</label>
+        <input class="form-control" name="department" value="{{ project.department if project else '' }}" required>
+      </div>
+      <div class="col-md-4">
+        <label class="form-label">经办人</label>
+        <input class="form-control" name="operator_name" value="{{ project.operator_name if project else '' }}" required>
+      </div>
+      <div class="col-md-4">
+        <label class="form-label">联系电话</label>
+        <input class="form-control" name="contact_phone" value="{{ project.contact_phone if project else '' }}">
+      </div>
+      <div class="col-md-4">
+        <label class="form-label">当前状态</label>
+        <select class="form-select" name="status">
+          {% for item in statuses %}
+          <option value="{{ item }}" {% if project and project.status == item %}selected{% endif %}>{{ item }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-12">
+        <label class="form-label">项目说明</label>
+        <textarea class="form-control" name="description" rows="5">{{ project.description if project else '' }}</textarea>
+      </div>
+      <div class="col-12">
+        <button class="btn btn-primary">保存</button>
+        <a href="{{ url_for('projects.list_projects') }}" class="btn btn-light">返回</a>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}

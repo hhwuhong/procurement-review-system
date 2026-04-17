@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="row g-3">
+  <div class="col-lg-7">
+    <div class="card">
+      <div class="card-header">问题详情</div>
+      <div class="card-body">
+        <div class="mb-2"><strong>问题编号：</strong>{{ issue.issue_no }}</div>
+        <div class="mb-2"><strong>评审维度：</strong>{{ issue.dimension }}</div>
+        <div class="mb-2"><strong>所在章节：</strong>{{ issue.section }}</div>
+        <div class="mb-2"><strong>问题描述：</strong>{{ issue.problem }}</div>
+        <div class="mb-2"><strong>原文摘录：</strong><div class="text-muted mt-1">{{ issue.source_text or '无' }}</div></div>
+        <div class="mb-2"><strong>风险等级：</strong><span class="risk risk-{{ issue.risk_level }}">{{ issue.risk_level }}</span></div>
+        <div class="mb-2"><strong>判断依据：</strong>{{ issue.basis|nl2br }}</div>
+        <div class="mb-2"><strong>修改建议：</strong>{{ issue.suggestion|nl2br }}</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-lg-5">
+    <div class="card mb-3">
+      <div class="card-header">提交整改反馈</div>
+      <div class="card-body">
+        <form method="post">
+          <div class="mb-3">
+            <label class="form-label">处理状态</label>
+            <select name="status" class="form-select" required>
+              {% for item in statuses %}
+              <option value="{{ item }}">{{ item }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="mb-3">
+            <label class="form-label">整改说明</label>
+            <textarea name="description" class="form-control" rows="6" required></textarea>
+          </div>
+          <button class="btn btn-primary w-100">提交反馈</button>
+        </form>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-header">历史整改记录</div>
+      <div class="list-group list-group-flush">
+        {% for item in issue.rectifications %}
+        <div class="list-group-item">
+          <div class="d-flex justify-content-between">
+            <strong>{{ item.status }}</strong>
+            <span class="small text-muted">{{ item.created_at.strftime('%Y-%m-%d %H:%M') }}</span>
+          </div>
+          <div class="mt-2 text-muted">{{ item.description }}</div>
+        </div>
+        {% else %}
+        <div class="list-group-item text-muted">暂无整改记录</div>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
