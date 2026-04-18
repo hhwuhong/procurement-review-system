@@ -31,6 +31,14 @@
   </div>
   <div class="col-lg-8">
     <div class="card">
+      <div class="card-header">在线展示预览</div>
+      <div class="card-body">
+        <div class="annotated-document">
+          {{ preview.html|safe }}
+        </div>
+      </div>
+    </div>
+    <div class="card mt-3">
       <div class="card-header">全文文本</div>
       <div class="card-body">
         <pre class="parsed-text mb-0">{{ preview.text }}</pre>

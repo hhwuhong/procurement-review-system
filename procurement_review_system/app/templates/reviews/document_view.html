@@ -1,0 +1,106 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+  <div>
+    <h3 class="h5 mb-1">带标注采购文件查看</h3>
+    <div class="text-muted">{{ file_record.original_filename }} / 批次 {{ batch.batch_no }} / 版本 V{{ file_record.version_no }}</div>
+  </div>
+  <div class="d-flex gap-2">
+    <a href="{{ url_for('reviews.batch_detail', batch_id=batch.id) }}" class="btn btn-outline-secondary">返回评审结果</a>
+    <a href="{{ url_for('reviews.batch_compliance_results', batch_id=batch.id) }}" class="btn btn-outline-dark">合规点结果</a>
+  </div>
+</div>
+
+<div class="card mb-3">
+  <div class="card-body">
+    <div class="row g-3 align-items-end">
+      <div class="col-lg-3">
+        <label class="form-label">评审批次 / 版本切换</label>
+        <select class="form-select" onchange="if (this.value) window.location.href=this.value;">
+          {% for item in related_batches %}
+          <option value="{{ url_for('reviews.batch_document_view', batch_id=item.id) }}" {% if item.id == batch.id %}selected{% endif %}>
+            {{ item.batch_no }} / V{{ item.project_file.version_no if item.project_file else '-' }} / {{ item.review_type }}
+          </option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-lg-4">
+        <label class="form-label">高亮筛选</label>
+        <div class="btn-group w-100" role="group">
+          <input type="radio" class="btn-check" name="highlightFilter" id="filter-all" value="全部" checked>
+          <label class="btn btn-outline-secondary" for="filter-all">全部</label>
+          <input type="radio" class="btn-check" name="highlightFilter" id="filter-finance" value="财务">
+          <label class="btn btn-outline-secondary" for="filter-finance">财务</label>
+          <input type="radio" class="btn-check" name="highlightFilter" id="filter-audit" value="审计">
+          <label class="btn btn-outline-secondary" for="filter-audit">审计</label>
+          <input type="radio" class="btn-check" name="highlightFilter" id="filter-law" value="法规">
+          <label class="btn btn-outline-secondary" for="filter-law">法规</label>
+        </div>
+      </div>
+      <div class="col-lg-2">
+        <label class="form-label">高亮开关</label>
+        <div class="form-check form-switch border rounded px-3 py-2">
+          <input class="form-check-input" type="checkbox" id="highlightToggle" checked>
+          <label class="form-check-label" for="highlightToggle">显示高亮</label>
+        </div>
+      </div>
+      <div class="col-lg-3">
+        <label class="form-label">快捷定位</label>
+        <div class="d-flex gap-2">
+          <button class="btn btn-outline-primary w-50" type="button" id="prevAnnotationBtn">上一条</button>
+          <button class="btn btn-outline-primary w-50" type="button" id="nextAnnotationBtn">下一条</button>
+        </div>
+      </div>
+    </div>
+    <div class="row g-2 mt-3 small text-muted">
+      <div class="col-md-3">文件类型：{{ file_record.file_ext }}</div>
+      <div class="col-md-3">解析器：{{ file_record.parsed_document.parser_name }}</div>
+      <div class="col-md-3">高亮数量：{{ highlight_view.annotations|length }}</div>
+      <div class="col-md-3">当前版本：V{{ file_record.version_no }}</div>
+    </div>
+    {% if preview.warnings %}
+    <div class="alert alert-warning mt-3 mb-0">
+      {% for item in preview.warnings %}<div>{{ item }}</div>{% endfor %}
+    </div>
+    {% endif %}
+  </div>
+</div>
+
+<div class="row g-3">
+  <div class="col-lg-8">
+    <div class="card doc-viewer-card">
+      <div class="card-header">采购文件正文</div>
+      <div class="card-body">
+        <div class="annotated-document" id="annotatedDocument">
+          {{ highlight_view.html|safe }}
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="col-lg-4">
+    <div class="card sticky-panel">
+      <div class="card-header">风险与注意事项面板</div>
+      <div class="card-body">
+        <div id="annotationDetail" class="annotation-detail empty mb-3">
+          点击正文高亮或右侧列表项可查看详情。
+        </div>
+        <div class="risk-panel-list" id="annotationList">
+          {% for ann in highlight_view.annotations %}
+          <button type="button" class="risk-panel-item" data-annotation-target="{{ ann.id }}" data-dimension="{{ ann.dimension }}">
+            <span class="risk-panel-dot dim-{{ ann.dimension }}"></span>
+            <span class="risk-panel-title">{{ ann.dimension }} / {{ ann.risk_level }}</span>
+            <span class="risk-panel-text">{{ ann.summary }}</span>
+          </button>
+          {% else %}
+          <div class="text-muted">当前批次暂无可定位高亮项。</div>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script id="annotationPayload" type="application/json">{{ highlight_view.annotations|tojson }}</script>
+{% endblock %}

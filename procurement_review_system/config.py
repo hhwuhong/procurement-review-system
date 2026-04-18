@@ -64,7 +64,7 @@ class ConfigLoader:
             "UPLOAD_DIR": str(upload_dir),
             "ALLOWED_EXTENSIONS": {
                 item.strip().lower()
-                for item in self.get("upload", "allowed_extensions", fallback="docx,pdf,txt,xlsx").split(",")
+                for item in self.get("upload", "allowed_extensions", fallback="doc,docx,pdf,txt,xlsx").split(",")
                 if item.strip()
             },
             "TEXT_PREVIEW_LENGTH": self.getint("upload", "text_preview_length", fallback=3000),

@@ -111,17 +111,42 @@
         </div>
       </div>
     </div>
+    <div class="card mb-3">
+      <div class="card-header">合规点审查</div>
+      <div class="card-body">
+        {% if latest_batch %}
+        <div class="row g-2">
+          <div class="col-6"><div class="border rounded p-2 bg-light">总数：{{ compliance_stats.total }}</div></div>
+          <div class="col-6"><div class="border rounded p-2 bg-light text-success">通过：{{ compliance_stats.pass }}</div></div>
+          <div class="col-6"><div class="border rounded p-2 bg-light text-danger">不通过：{{ compliance_stats.fail }}</div></div>
+          <div class="col-6"><div class="border rounded p-2 bg-light text-warning">存疑：{{ compliance_stats.doubt }}</div></div>
+          <div class="col-12"><div class="border rounded p-2 bg-light text-secondary">未提及：{{ compliance_stats.unmentioned }}</div></div>
+        </div>
+        <div class="d-flex gap-2 mt-3">
+          <a href="{{ url_for('reviews.batch_compliance_results', batch_id=latest_batch.id) }}" class="btn btn-outline-primary btn-sm">查看合规点结果</a>
+          <a href="{{ url_for('reviews.batch_document_view', batch_id=latest_batch.id) }}" class="btn btn-outline-secondary btn-sm">查看带标注文件</a>
+        </div>
+        {% else %}
+        <div class="text-muted">当前项目尚无评审批次，发起评审后可查看合规点审查统计。</div>
+        {% endif %}
+      </div>
+    </div>
     <div class="card">
       <div class="card-header">评审批次记录</div>
       <div class="list-group list-group-flush">
         {% for batch in batches %}
-        <a class="list-group-item list-group-item-action" href="{{ url_for('reviews.batch_detail', batch_id=batch.id) }}">
+        <div class="list-group-item">
           <div class="d-flex justify-content-between">
             <strong>{{ batch.batch_no }}</strong>
             <span class="badge text-bg-secondary">{{ batch.status }}</span>
           </div>
-          <div class="small text-muted mt-1">{{ batch.review_type }} / 问题数 {{ batch.total_issues }} / {{ batch.created_at.strftime('%Y-%m-%d %H:%M') }}</div>
-        </a>
+          <div class="small text-muted mt-1">{{ batch.review_type }} / 问题数 {{ batch.total_issues }} / 合规点 {{ batch.compliance_total_count }} / {{ batch.created_at.strftime('%Y-%m-%d %H:%M') }}</div>
+          <div class="d-flex gap-2 mt-2">
+            <a class="btn btn-sm btn-outline-primary" href="{{ url_for('reviews.batch_detail', batch_id=batch.id) }}">评审结果</a>
+            <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('reviews.batch_document_view', batch_id=batch.id) }}">带标注文件</a>
+            <a class="btn btn-sm btn-outline-dark" href="{{ url_for('reviews.batch_compliance_results', batch_id=batch.id) }}">合规点结果</a>
+          </div>
+        </div>
         {% else %}
         <div class="list-group-item text-muted">暂无评审记录</div>
         {% endfor %}

@@ -88,6 +88,8 @@ class ParsedDocument(TimestampMixin, db.Model):
     project_file_id = db.Column(db.Integer, db.ForeignKey("project_files.id"), nullable=False, unique=True)
     text_content = db.Column(db.Text)
     sections_json = db.Column(db.Text)
+    paragraphs_json = db.Column(db.Text)
+    display_html = db.Column(db.Text)
     metadata_json = db.Column(db.Text)
     warnings_json = db.Column(db.Text)
     parser_name = db.Column(db.String(100))
@@ -109,10 +111,22 @@ class ReviewBatch(TimestampMixin, db.Model):
     high_risk_count = db.Column(db.Integer, default=0)
     medium_risk_count = db.Column(db.Integer, default=0)
     low_risk_count = db.Column(db.Integer, default=0)
+    compliance_total_count = db.Column(db.Integer, default=0)
+    compliance_pass_count = db.Column(db.Integer, default=0)
+    compliance_fail_count = db.Column(db.Integer, default=0)
+    compliance_doubt_count = db.Column(db.Integer, default=0)
+    compliance_unmentioned_count = db.Column(db.Integer, default=0)
     error_message = db.Column(db.String(500))
     created_by = db.Column(db.Integer, db.ForeignKey("users.id"))
 
+    project_file = db.relationship("ProjectFile", lazy="joined")
     issues = db.relationship("ReviewIssue", backref="review_batch", lazy=True, cascade="all, delete-orphan")
+    compliance_results = db.relationship(
+        "ComplianceReviewResult",
+        backref="review_batch",
+        lazy=True,
+        cascade="all, delete-orphan",
+    )
     source_batch = db.relationship("ReviewBatch", remote_side=[id], uselist=False)
 
 
@@ -124,6 +138,12 @@ class ReviewIssue(TimestampMixin, db.Model):
     dimension = db.Column(db.String(50), nullable=False, index=True)
     section = db.Column(db.String(255))
     source_text = db.Column(db.Text)
+    start_offset = db.Column(db.Integer)
+    end_offset = db.Column(db.Integer)
+    paragraph_index = db.Column(db.Integer)
+    page_no = db.Column(db.Integer)
+    anchor_text = db.Column(db.String(255))
+    highlight_color = db.Column(db.String(30))
     problem = db.Column(db.Text, nullable=False)
     risk_level = db.Column(db.String(20), nullable=False, index=True)
     basis = db.Column(db.Text)
@@ -133,6 +153,54 @@ class ReviewIssue(TimestampMixin, db.Model):
     comparison_status = db.Column(db.String(20), default="待判定")
 
     rectifications = db.relationship("Rectification", backref="issue", lazy=True, cascade="all, delete-orphan")
+
+
+class CompliancePoint(TimestampMixin, db.Model):
+    __tablename__ = "compliance_points"
+    id = db.Column(db.Integer, primary_key=True)
+    point_code = db.Column(db.String(50), nullable=False, unique=True, index=True)
+    point_name = db.Column(db.String(255), nullable=False)
+    dimension = db.Column(db.String(20), nullable=False, index=True)
+    category = db.Column(db.String(100))
+    applicable_procurement_type = db.Column(db.String(100))
+    applicable_project_type = db.Column(db.String(100))
+    check_content = db.Column(db.Text, nullable=False)
+    review_focus = db.Column(db.Text)
+    basis_reference = db.Column(db.Text)
+    prompt_hint = db.Column(db.Text)
+    risk_level_default = db.Column(db.String(20), default="中", nullable=False)
+    required_fix_default = db.Column(db.Boolean, default=True, nullable=False)
+    keywords = db.Column(db.Text)
+    sort_no = db.Column(db.Integer, default=100, nullable=False, index=True)
+    enabled = db.Column(db.Boolean, default=True, nullable=False, index=True)
+    remarks = db.Column(db.Text)
+
+    review_results = db.relationship(
+        "ComplianceReviewResult",
+        backref="compliance_point",
+        lazy=True,
+        cascade="all, delete-orphan",
+    )
+
+
+class ComplianceReviewResult(db.Model):
+    __tablename__ = "compliance_review_results"
+    id = db.Column(db.Integer, primary_key=True)
+    review_batch_id = db.Column(db.Integer, db.ForeignKey("review_batches.id"), nullable=False, index=True)
+    compliance_point_id = db.Column(db.Integer, db.ForeignKey("compliance_points.id"), nullable=False, index=True)
+    point_code = db.Column(db.String(50), nullable=False, index=True)
+    point_name = db.Column(db.String(255), nullable=False)
+    dimension = db.Column(db.String(20), nullable=False, index=True)
+    matched = db.Column(db.Boolean, default=False, nullable=False)
+    source_text = db.Column(db.Text)
+    conclusion = db.Column(db.String(20), nullable=False, index=True)
+    problem = db.Column(db.Text)
+    risk_level = db.Column(db.String(20), index=True)
+    basis = db.Column(db.Text)
+    suggestion = db.Column(db.Text)
+    required_fix = db.Column(db.Boolean, default=False, nullable=False)
+    confidence = db.Column(db.Float, default=0.0)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
 
 
 class Rectification(TimestampMixin, db.Model):

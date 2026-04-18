@@ -99,6 +99,39 @@ body {
   overflow-y: auto;
 }
 
+.doc-viewer-card .card-body {
+  max-height: 78vh;
+  overflow-y: auto;
+}
+
+.annotated-document {
+  background: #fff;
+  border: 1px solid #e5e7eb;
+  border-radius: 12px;
+  padding: 24px;
+  line-height: 1.9;
+  color: #111827;
+}
+
+.doc-paragraph {
+  position: relative;
+  margin-bottom: 1rem;
+  scroll-margin-top: 90px;
+}
+
+.doc-page-no {
+  display: inline-block;
+  min-width: 40px;
+  margin-right: 8px;
+  padding: 0 8px;
+  font-size: 0.75rem;
+  line-height: 1.8;
+  color: #475569;
+  background: #eef2ff;
+  border-radius: 999px;
+  vertical-align: middle;
+}
+
 .risk {
   display: inline-block;
   min-width: 52px;
@@ -113,6 +146,113 @@ body {
 .risk-中 { background: #ea580c; }
 .risk-低 { background: #64748b; }
 
+.risk-highlight {
+  padding: 0 2px;
+  border-radius: 4px;
+  cursor: pointer;
+  transition: box-shadow 0.2s ease, opacity 0.2s ease;
+}
+
+.risk-highlight:hover,
+.risk-highlight.is-active {
+  box-shadow: 0 0 0 2px rgba(15, 23, 42, 0.25);
+}
+
+.risk-highlight.dim-财务 { background: rgba(245, 158, 11, 0.28); }
+.risk-highlight.dim-审计 { background: rgba(59, 130, 246, 0.24); }
+.risk-highlight.dim-法规 { background: rgba(239, 68, 68, 0.24); }
+.risk-highlight.dim-通用 { background: rgba(107, 114, 128, 0.24); }
+
+.document-highlights-off .risk-highlight {
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+.risk-highlight.filtered-out {
+  background: transparent !important;
+  box-shadow: none !important;
+  cursor: default;
+}
+
+.risk-panel-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: 55vh;
+  overflow-y: auto;
+}
+
+.risk-panel-item {
+  display: block;
+  width: 100%;
+  text-align: left;
+  border: 1px solid #e5e7eb;
+  background: #fff;
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+
+.risk-panel-item.is-active {
+  border-color: #1d4ed8;
+  background: #eff6ff;
+}
+
+.risk-panel-dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  margin-right: 8px;
+}
+
+.risk-panel-dot.dim-财务 { background: #f59e0b; }
+.risk-panel-dot.dim-审计 { background: #3b82f6; }
+.risk-panel-dot.dim-法规 { background: #ef4444; }
+.risk-panel-dot.dim-通用 { background: #6b7280; }
+
+.risk-panel-title {
+  font-weight: 600;
+  display: inline-block;
+  margin-bottom: 4px;
+}
+
+.risk-panel-text {
+  display: block;
+  color: #475569;
+  font-size: 0.9rem;
+}
+
+.annotation-detail {
+  border: 1px solid #e5e7eb;
+  border-radius: 12px;
+  padding: 14px;
+  background: #f8fafc;
+}
+
+.annotation-detail.empty {
+  color: #64748b;
+}
+
+.sticky-panel {
+  position: sticky;
+  top: 16px;
+}
+
+.status-tag {
+  display: inline-block;
+  min-width: 64px;
+  text-align: center;
+  padding: 4px 10px;
+  border-radius: 999px;
+  color: #fff;
+  font-size: 0.85rem;
+}
+
+.status-通过 { background: #16a34a; }
+.status-不通过 { background: #dc2626; }
+.status-存疑 { background: #f59e0b; }
+.status-未提及 { background: #6b7280; }
+
 @media (max-width: 992px) {
   .app-shell {
     display: block;
@@ -120,5 +260,9 @@ body {
 
   .sidebar {
     width: 100%;
+  }
+
+  .sticky-panel {
+    position: static;
   }
 }

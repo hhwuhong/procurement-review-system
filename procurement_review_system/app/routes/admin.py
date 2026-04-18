@@ -1,9 +1,10 @@
-from flask import Blueprint, current_app, flash, render_template, request
+from flask import Blueprint, current_app, flash, redirect, render_template, request, send_file, url_for
 
-from app.models import LLMCallLog, OperationLog, Role, User
+from app.models import CompliancePoint, LLMCallLog, OperationLog, Role, User
 from app.services.auth_service import AuthService
+from app.services.compliance_service import ComplianceService
 from app.utils.auth import login_required, role_required
-from app.utils.constants import PROCUREMENT_METHODS, PROJECT_STATUSES, RISK_LEVELS
+from app.utils.constants import COMPLIANCE_DIMENSIONS, PROCUREMENT_METHODS, PROJECT_STATUSES, RISK_LEVELS
 
 
 admin_bp = Blueprint("admin", __name__)
@@ -85,4 +86,119 @@ def settings():
             "project_statuses": PROJECT_STATUSES,
             "risk_levels": RISK_LEVELS,
         },
+    )
+
+
+@admin_bp.route("/compliance-points")
+@login_required
+@role_required("admin")
+def compliance_points():
+    filters = {
+        "keyword": request.args.get("keyword", ""),
+        "dimension": request.args.get("dimension", ""),
+        "enabled": request.args.get("enabled", ""),
+        "procurement_method": request.args.get("procurement_method", ""),
+    }
+    points = ComplianceService.query_points(filters).all()
+    return render_template(
+        "admin/compliance_list.html",
+        points=points,
+        filters=filters,
+        dimensions=COMPLIANCE_DIMENSIONS,
+        procurement_methods=PROCUREMENT_METHODS,
+    )
+
+
+@admin_bp.route("/compliance-points/create", methods=["GET", "POST"])
+@login_required
+@role_required("admin")
+def compliance_point_create():
+    if request.method == "POST":
+        try:
+            point = ComplianceService.save_point(request.form)
+            flash("合规点创建成功。", "success")
+            return redirect(url_for("admin.compliance_point_edit", point_id=point.id))
+        except Exception as exc:  # noqa: BLE001
+            flash(str(exc), "danger")
+    return render_template(
+        "admin/compliance_form.html",
+        point=None,
+        dimensions=COMPLIANCE_DIMENSIONS,
+        procurement_methods=PROCUREMENT_METHODS,
+        risk_levels=RISK_LEVELS,
+    )
+
+
+@admin_bp.route("/compliance-points/<int:point_id>/edit", methods=["GET", "POST"])
+@login_required
+@role_required("admin")
+def compliance_point_edit(point_id):
+    point = CompliancePoint.query.get_or_404(point_id)
+    if request.method == "POST":
+        try:
+            ComplianceService.save_point(request.form, point=point)
+            flash("合规点更新成功。", "success")
+            return redirect(url_for("admin.compliance_points"))
+        except Exception as exc:  # noqa: BLE001
+            flash(str(exc), "danger")
+    return render_template(
+        "admin/compliance_form.html",
+        point=point,
+        dimensions=COMPLIANCE_DIMENSIONS,
+        procurement_methods=PROCUREMENT_METHODS,
+        risk_levels=RISK_LEVELS,
+    )
+
+
+@admin_bp.route("/compliance-points/<int:point_id>/toggle", methods=["POST"])
+@login_required
+@role_required("admin")
+def compliance_point_toggle(point_id):
+    point = CompliancePoint.query.get_or_404(point_id)
+    point.enabled = not point.enabled
+    from app.extensions import db
+
+    db.session.commit()
+    flash("合规点状态已更新。", "success")
+    return redirect(url_for("admin.compliance_points"))
+
+
+@admin_bp.route("/compliance-points/<int:point_id>/delete", methods=["POST"])
+@login_required
+@role_required("admin")
+def compliance_point_delete(point_id):
+    point = CompliancePoint.query.get_or_404(point_id)
+    ComplianceService.delete_point(point)
+    flash("合规点已删除。", "success")
+    return redirect(url_for("admin.compliance_points"))
+
+
+@admin_bp.route("/compliance-points/import", methods=["GET", "POST"])
+@login_required
+@role_required("admin")
+def compliance_point_import():
+    if request.method == "POST":
+        upload_file = request.files.get("file")
+        if not upload_file or not upload_file.filename:
+            flash("请选择要导入的 Excel 文件。", "warning")
+            return redirect(url_for("admin.compliance_point_import"))
+        try:
+            count = ComplianceService.import_from_excel(upload_file)
+            flash(f"合规点导入完成，共处理 {count} 条。", "success")
+            return redirect(url_for("admin.compliance_points"))
+        except Exception as exc:  # noqa: BLE001
+            flash(str(exc), "danger")
+    return render_template("admin/compliance_import.html")
+
+
+@admin_bp.route("/compliance-points/template")
+@login_required
+@role_required("admin")
+def compliance_point_template():
+    output = ComplianceService.export_import_template()
+    return send_file(
+        output,
+        as_attachment=True,
+        download_name="合规点导入模板.xlsx",
+        mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     )

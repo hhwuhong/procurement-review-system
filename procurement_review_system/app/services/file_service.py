@@ -20,7 +20,7 @@ class FileService:
         if not upload_file or not upload_file.filename:
             raise ValueError("请选择要上传的文件。")
         if not FileService.allowed_file(upload_file.filename):
-            raise ValueError("文件类型不支持，仅允许 docx/pdf/txt/xlsx。")
+            raise ValueError("文件类型不支持，仅允许 doc/docx/pdf/txt/xlsx。")
 
         original_name = upload_file.filename
         ext = original_name.rsplit(".", 1)[1].lower()

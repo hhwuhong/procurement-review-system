@@ -1,0 +1,96 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="card">
+  <div class="card-header">{{ '编辑合规点' if point else '新增合规点' }}</div>
+  <div class="card-body">
+    <form method="post" class="row g-3">
+      <div class="col-md-3">
+        <label class="form-label">合规点编码</label>
+        <input type="text" name="point_code" class="form-control" value="{{ point.point_code if point else '' }}" required>
+      </div>
+      <div class="col-md-5">
+        <label class="form-label">合规点名称</label>
+        <input type="text" name="point_name" class="form-control" value="{{ point.point_name if point else '' }}" required>
+      </div>
+      <div class="col-md-2">
+        <label class="form-label">维度</label>
+        <select name="dimension" class="form-select" required>
+          {% for item in dimensions %}
+          <option value="{{ item }}" {% if point and point.dimension == item %}selected{% endif %}>{{ item }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-md-2">
+        <label class="form-label">排序号</label>
+        <input type="number" name="sort_no" class="form-control" value="{{ point.sort_no if point else 100 }}">
+      </div>
+
+      <div class="col-md-4">
+        <label class="form-label">分类</label>
+        <input type="text" name="category" class="form-control" value="{{ point.category if point else '' }}">
+      </div>
+      <div class="col-md-4">
+        <label class="form-label">适用采购方式</label>
+        <input type="text" name="applicable_procurement_type" class="form-control" value="{{ point.applicable_procurement_type if point else '' }}" placeholder="可填多个，逗号分隔">
+      </div>
+      <div class="col-md-4">
+        <label class="form-label">适用项目类别</label>
+        <input type="text" name="applicable_project_type" class="form-control" value="{{ point.applicable_project_type if point else '' }}">
+      </div>
+
+      <div class="col-12">
+        <label class="form-label">检查内容</label>
+        <textarea name="check_content" class="form-control" rows="3" required>{{ point.check_content if point else '' }}</textarea>
+      </div>
+      <div class="col-md-6">
+        <label class="form-label">审查关注点</label>
+        <textarea name="review_focus" class="form-control" rows="3">{{ point.review_focus if point else '' }}</textarea>
+      </div>
+      <div class="col-md-6">
+        <label class="form-label">依据</label>
+        <textarea name="basis_reference" class="form-control" rows="3">{{ point.basis_reference if point else '' }}</textarea>
+      </div>
+      <div class="col-12">
+        <label class="form-label">Prompt 提示</label>
+        <textarea name="prompt_hint" class="form-control" rows="2">{{ point.prompt_hint if point else '' }}</textarea>
+      </div>
+
+      <div class="col-md-3">
+        <label class="form-label">默认风险等级</label>
+        <select name="risk_level_default" class="form-select">
+          {% for item in risk_levels %}
+          <option value="{{ item }}" {% if point and point.risk_level_default == item %}selected{% elif not point and item == '中' %}selected{% endif %}>{{ item }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-md-3">
+        <label class="form-label">默认必须整改</label>
+        <select name="required_fix_default" class="form-select">
+          <option value="true" {% if not point or point.required_fix_default %}selected{% endif %}>是</option>
+          <option value="false" {% if point and not point.required_fix_default %}selected{% endif %}>否</option>
+        </select>
+      </div>
+      <div class="col-md-3">
+        <label class="form-label">启用状态</label>
+        <select name="enabled" class="form-select">
+          <option value="true" {% if not point or point.enabled %}selected{% endif %}>启用</option>
+          <option value="false" {% if point and not point.enabled %}selected{% endif %}>停用</option>
+        </select>
+      </div>
+      <div class="col-md-3">
+        <label class="form-label">关键词</label>
+        <input type="text" name="keywords" class="form-control" value="{{ point.keywords if point else '' }}" placeholder="逗号分隔">
+      </div>
+
+      <div class="col-12">
+        <label class="form-label">备注</label>
+        <textarea name="remarks" class="form-control" rows="2">{{ point.remarks if point else '' }}</textarea>
+      </div>
+      <div class="col-12 d-flex gap-2">
+        <button class="btn btn-primary">保存</button>
+        <a href="{{ url_for('admin.compliance_points') }}" class="btn btn-outline-secondary">返回列表</a>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}

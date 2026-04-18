@@ -87,7 +87,24 @@ def project_detail(project_id):
         .all()
     )
     batches = ReviewBatch.query.filter_by(project_id=project_id).order_by(ReviewBatch.created_at.desc()).all()
-    return render_template("projects/detail.html", project=project, files=files, batches=batches)
+    latest_batch = batches[0] if batches else None
+    compliance_stats = None
+    if latest_batch:
+        compliance_stats = {
+            "total": latest_batch.compliance_total_count,
+            "pass": latest_batch.compliance_pass_count,
+            "fail": latest_batch.compliance_fail_count,
+            "doubt": latest_batch.compliance_doubt_count,
+            "unmentioned": latest_batch.compliance_unmentioned_count,
+        }
+    return render_template(
+        "projects/detail.html",
+        project=project,
+        files=files,
+        batches=batches,
+        latest_batch=latest_batch,
+        compliance_stats=compliance_stats,
+    )
 
 
 @project_bp.route("/<int:project_id>/upload", methods=["POST"])

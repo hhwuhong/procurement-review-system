@@ -1,0 +1,91 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+  <div>
+    <h3 class="h5 mb-1">合规点审查结果</h3>
+    <div class="text-muted">批次 {{ batch.batch_no }} / 项目 {{ batch.project.name }}</div>
+  </div>
+  <div class="d-flex gap-2">
+    <a href="{{ url_for('reviews.batch_document_view', batch_id=batch.id) }}" class="btn btn-outline-dark">带标注文件</a>
+    <a href="{{ url_for('reviews.export_compliance_results', batch_id=batch.id) }}" class="btn btn-success">导出 Excel</a>
+  </div>
+</div>
+
+<div class="card mb-3">
+  <div class="card-body">
+    <div class="d-flex flex-wrap gap-2 mb-3">
+      <span class="badge text-bg-light border">总数 {{ batch.compliance_total_count }}</span>
+      <span class="badge text-bg-success">通过 {{ batch.compliance_pass_count }}</span>
+      <span class="badge text-bg-danger">不通过 {{ batch.compliance_fail_count }}</span>
+      <span class="badge text-bg-warning">存疑 {{ batch.compliance_doubt_count }}</span>
+      <span class="badge text-bg-secondary">未提及 {{ batch.compliance_unmentioned_count }}</span>
+    </div>
+    <form class="row g-3">
+      <div class="col-md-3">
+        <select name="dimension" class="form-select">
+          <option value="">全部维度</option>
+          {% for item in dimensions %}
+          <option value="{{ item }}" {% if selected_dimension == item %}selected{% endif %}>{{ item }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-md-3">
+        <select name="conclusion" class="form-select">
+          <option value="">全部结论</option>
+          {% for item in conclusions %}
+          <option value="{{ item }}" {% if selected_conclusion == item %}selected{% endif %}>{{ item }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-md-3">
+        <select name="risk_level" class="form-select">
+          <option value="">全部风险等级</option>
+          {% for item in risk_levels %}
+          <option value="{{ item }}" {% if selected_risk == item %}selected{% endif %}>{{ item }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-md-3">
+        <button class="btn btn-outline-primary w-100">筛选</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="card">
+  <div class="table-responsive">
+    <table class="table table-hover align-middle mb-0">
+      <thead>
+        <tr>
+          <th>编码</th>
+          <th>名称</th>
+          <th>维度</th>
+          <th>命中</th>
+          <th>结论</th>
+          <th>风险</th>
+          <th>问题描述</th>
+          <th>命中原文</th>
+          <th>建议</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for result in results %}
+        <tr>
+          <td>{{ result.point_code }}</td>
+          <td>{{ result.point_name }}</td>
+          <td>{{ result.dimension }}</td>
+          <td>{{ '是' if result.matched else '否' }}</td>
+          <td><span class="status-tag status-{{ result.conclusion }}">{{ result.conclusion }}</span></td>
+          <td>{{ result.risk_level or '-' }}</td>
+          <td>{{ result.problem or '-' }}</td>
+          <td>{{ result.source_text or '-' }}</td>
+          <td>{{ result.suggestion or '-' }}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="9" class="text-center text-muted py-4">当前筛选条件下暂无结果</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

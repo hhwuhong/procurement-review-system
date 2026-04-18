@@ -6,8 +6,18 @@
 项目类别：{project_category}
 申报部门：{department}
 
+合规点清单如下：
+{compliance_points_block}
+
 待评审文本如下：
 {document_text}
+
+请按以下要求输出：
+1. 先给出综合结论 summary。
+2. issues 用于输出具体风险和注意事项，尽量返回精确的 source_text。
+3. compliance_reviews 必须对上方每个合规点逐项给出结果，不能漏项。
+4. 不得编造法律法规名称或条文，依据不足时写“依据不足，建议人工确认”。
+5. 输出必须为中文、合法 JSON。
 
 请返回：
 {{
@@ -24,6 +34,22 @@
       "suggestion": "修改建议",
       "required_fix": true,
       "confidence": 0.88
+    }}
+  ],
+  "compliance_reviews": [
+    {{
+      "point_code": "LAW-001",
+      "point_name": "资格条件不得设置排他性条款",
+      "dimension": "法规",
+      "matched": true,
+      "source_text": "引用的原文片段",
+      "conclusion": "不通过",
+      "problem": "存在排他性资格条件",
+      "risk_level": "高",
+      "basis": "判断依据；若依据不足请写：依据不足，建议人工确认",
+      "suggestion": "修改建议",
+      "required_fix": true,
+      "confidence": 0.95
     }}
   ]
 }}

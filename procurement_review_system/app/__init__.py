@@ -5,6 +5,7 @@ from config import ConfigLoader
 from app.extensions import db
 from app.models import seed_default_roles
 from app.routes import register_blueprints
+from app.services.schema_service import SchemaService
 from app.utils.logging_utils import setup_logging
 from app.utils.template_filters import register_template_filters
 
@@ -25,6 +26,7 @@ def create_app(config_path: Optional[str] = None) -> Flask:
 
     with app.app_context():
         db.create_all()
+        SchemaService.ensure_schema_updates()
         seed_default_roles()
 
     @app.route("/")

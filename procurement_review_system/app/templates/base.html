@@ -16,9 +16,12 @@
       <nav class="nav flex-column">
         <a class="nav-link" href="{{ url_for('dashboard.index') }}"><i class="bi bi-speedometer2"></i> 首页仪表盘</a>
         <a class="nav-link" href="{{ url_for('projects.list_projects') }}"><i class="bi bi-folder2-open"></i> 项目管理</a>
+        {% if g.current_user and g.current_user.has_role('admin') %}
+        <a class="nav-link" href="{{ url_for('admin.compliance_points') }}"><i class="bi bi-list-check"></i> 合规点管理</a>
         <a class="nav-link" href="{{ url_for('admin.user_list') }}"><i class="bi bi-people"></i> 用户管理</a>
         <a class="nav-link" href="{{ url_for('admin.logs') }}"><i class="bi bi-journal-text"></i> 日志中心</a>
         <a class="nav-link" href="{{ url_for('admin.settings') }}"><i class="bi bi-sliders"></i> 系统配置</a>
+        {% endif %}
       </nav>
     </aside>
     {% endif %}

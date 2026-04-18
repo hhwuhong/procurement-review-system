@@ -7,6 +7,8 @@
   </div>
   <div>
     <a href="{{ url_for('reviews.batch_rectify', batch_id=batch.id) }}" class="btn btn-outline-primary">批量整改</a>
+    <a href="{{ url_for('reviews.batch_document_view', batch_id=batch.id) }}" class="btn btn-outline-dark">查看带标注文件</a>
+    <a href="{{ url_for('reviews.batch_compliance_results', batch_id=batch.id) }}" class="btn btn-outline-info">合规点结果</a>
     <a href="{{ url_for('reviews.batch_report', batch_id=batch.id) }}" class="btn btn-outline-secondary">查看报告</a>
     <a href="{{ url_for('reviews.export_batch', batch_id=batch.id) }}" class="btn btn-success">导出 Excel</a>
   </div>
@@ -49,6 +51,18 @@
           高风险 {{ batch.high_risk_count }} 条，中风险 {{ batch.medium_risk_count }} 条，低风险 {{ batch.low_risk_count }} 条。
         </div>
       </div>
+    </div>
+  </div>
+</div>
+<div class="card mb-3">
+  <div class="card-header">合规点审查统计</div>
+  <div class="card-body">
+    <div class="d-flex flex-wrap gap-2">
+      <span class="badge text-bg-light border">总数 {{ batch.compliance_total_count }}</span>
+      <span class="badge text-bg-success">通过 {{ batch.compliance_pass_count }}</span>
+      <span class="badge text-bg-danger">不通过 {{ batch.compliance_fail_count }}</span>
+      <span class="badge text-bg-warning">存疑 {{ batch.compliance_doubt_count }}</span>
+      <span class="badge text-bg-secondary">未提及 {{ batch.compliance_unmentioned_count }}</span>
     </div>
   </div>
 </div>

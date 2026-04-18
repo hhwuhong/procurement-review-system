@@ -1,13 +1,14 @@
 from flask import Blueprint, flash, g, redirect, render_template, request, send_file, session, url_for
 
 from app.extensions import db
-from app.models import Project, ReviewBatch, ReviewIssue
+from app.models import ComplianceReviewResult, Project, ReviewBatch, ReviewIssue
+from app.services.annotation_service import AnnotationService
 from app.services.export_service import ExportService
 from app.services.log_service import LogService
 from app.services.rectification_service import RectificationService
 from app.services.review_service import ReviewService
 from app.utils.auth import login_required, role_required
-from app.utils.constants import RECTIFICATION_STATUSES, REVIEW_DIMENSIONS, RISK_LEVELS
+from app.utils.constants import COMPLIANCE_CONCLUSIONS, RECTIFICATION_STATUSES, REVIEW_DIMENSIONS, RISK_LEVELS
 
 
 review_bp = Blueprint("reviews", __name__)
@@ -65,6 +66,7 @@ def batch_detail(batch_id):
         selected_risk=risk_level,
         compare_result=compare_result,
         rectification_statuses=RECTIFICATION_STATUSES,
+        compliance_conclusions=COMPLIANCE_CONCLUSIONS,
     )
 
 
@@ -124,6 +126,74 @@ def export_batch(batch_id):
         output,
         as_attachment=True,
         download_name=f"{batch.batch_no}_问题清单.xlsx",
+        mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    )
+
+
+@review_bp.route("/batch/<int:batch_id>/document")
+@login_required
+def batch_document_view(batch_id):
+    batch = ReviewBatch.query.get_or_404(batch_id)
+    file_record = batch.project_file
+    preview = ReviewService.preview_parsed_document(file_record)
+    if not preview:
+        flash("该批次关联文件尚未解析。", "warning")
+        return redirect(url_for("reviews.batch_detail", batch_id=batch.id))
+
+    highlight_view = AnnotationService.build_highlight_view(file_record.parsed_document, batch.issues)
+    related_batches = (
+        ReviewBatch.query.filter_by(project_id=batch.project_id)
+        .order_by(ReviewBatch.created_at.desc())
+        .all()
+    )
+    return render_template(
+        "reviews/document_view.html",
+        batch=batch,
+        file_record=file_record,
+        preview=preview,
+        highlight_view=highlight_view,
+        related_batches=related_batches,
+    )
+
+
+@review_bp.route("/batch/<int:batch_id>/compliance")
+@login_required
+def batch_compliance_results(batch_id):
+    batch = ReviewBatch.query.get_or_404(batch_id)
+    dimension = request.args.get("dimension", "").strip()
+    conclusion = request.args.get("conclusion", "").strip()
+    risk_level = request.args.get("risk_level", "").strip()
+
+    query = ComplianceReviewResult.query.filter_by(review_batch_id=batch.id)
+    if dimension:
+        query = query.filter_by(dimension=dimension)
+    if conclusion:
+        query = query.filter_by(conclusion=conclusion)
+    if risk_level:
+        query = query.filter_by(risk_level=risk_level)
+    results = query.order_by(ComplianceReviewResult.point_code.asc()).all()
+    return render_template(
+        "reviews/compliance_results.html",
+        batch=batch,
+        results=results,
+        dimensions=["财务", "审计", "法规"],
+        risk_levels=RISK_LEVELS,
+        conclusions=COMPLIANCE_CONCLUSIONS,
+        selected_dimension=dimension,
+        selected_conclusion=conclusion,
+        selected_risk=risk_level,
+    )
+
+
+@review_bp.route("/batch/<int:batch_id>/compliance/export")
+@login_required
+def export_compliance_results(batch_id):
+    batch = ReviewBatch.query.get_or_404(batch_id)
+    output = ExportService.export_compliance_results_to_excel(batch.project, batch)
+    return send_file(
+        output,
+        as_attachment=True,
+        download_name=f"{batch.batch_no}_合规点审查结果.xlsx",
         mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     )
 

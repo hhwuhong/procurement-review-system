@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="row g-3">
+  <div class="col-lg-5">
+    <div class="card">
+      <div class="card-header">批量导入合规点</div>
+      <div class="card-body">
+        <form method="post" enctype="multipart/form-data" class="row g-3">
+          <div class="col-12">
+            <label class="form-label">选择 Excel 文件</label>
+            <input type="file" name="file" class="form-control" accept=".xlsx,.xlsm" required>
+          </div>
+          <div class="col-12 d-flex gap-2">
+            <button class="btn btn-primary">开始导入</button>
+            <a href="{{ url_for('admin.compliance_point_template') }}" class="btn btn-outline-secondary">下载模板</a>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+  <div class="col-lg-7">
+    <div class="card">
+      <div class="card-header">导入说明</div>
+      <div class="card-body">
+        <ul class="mb-0">
+          <li>请先下载模板，按列填写合规点编码、名称、维度、检查内容等字段。</li>
+          <li>若初始合规点来源于图片，请先人工整理为 Excel 后再导入。</li>
+          <li>系统不会把附图内容硬编码到代码中，后续可继续增量维护。</li>
+          <li>再次导入相同 `point_code` 时会执行更新，不会重复新增。</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

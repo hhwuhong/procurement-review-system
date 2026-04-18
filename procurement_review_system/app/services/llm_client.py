@@ -99,6 +99,8 @@ class LLMClient:
     def _mock_review_result(self, user_prompt: str) -> Dict[str, object]:
         snippets = self._extract_prompt_snippets(user_prompt)
         issues: List[Dict[str, object]] = []
+        compliance_reviews: List[Dict[str, object]] = []
+        compliance_points = self._extract_compliance_points(user_prompt)
 
         if any(keyword in user_prompt for keyword in ["保证金", "履约", "付款", "预算"]):
             issues.append(
@@ -164,8 +166,47 @@ class LLMClient:
                 }
             )
 
+        for point in compliance_points:
+            conclusion = "通过"
+            problem = "未发现明显偏离该合规点要求的表述。"
+            matched = False
+            risk_level = point.get("risk_level_default", "中")
+            source_text = snippets[0]["source_text"]
+            if point["dimension"] == "法规" and any(keyword in user_prompt for keyword in ["资格", "资质", "品牌", "供应商"]):
+                conclusion = "不通过"
+                matched = True
+                risk_level = "高"
+                problem = "资格或限制性条款存在倾向性风险。"
+            elif point["dimension"] == "财务" and any(keyword in user_prompt for keyword in ["保证金", "付款", "预算", "结算"]):
+                conclusion = "存疑"
+                matched = True
+                risk_level = "中"
+                problem = "财务约束条款存在表述不清，需要补充明确。"
+            elif point["dimension"] == "审计" and any(keyword in user_prompt for keyword in ["验收", "审计", "档案", "发票"]):
+                conclusion = "存疑"
+                matched = True
+                risk_level = "中"
+                problem = "审计留痕和验收资料要求可能不完整。"
+
+            compliance_reviews.append(
+                {
+                    "point_code": point["point_code"],
+                    "point_name": point["point_name"],
+                    "dimension": point["dimension"],
+                    "matched": matched,
+                    "source_text": source_text,
+                    "conclusion": conclusion,
+                    "problem": problem,
+                    "risk_level": risk_level,
+                    "basis": point.get("basis_reference") or "依据不足，建议人工确认",
+                    "suggestion": point.get("prompt_hint") or "建议结合制度要求进一步人工核验并优化表述。",
+                    "required_fix": conclusion in {"不通过", "存疑"},
+                    "confidence": 0.72 if conclusion == "通过" else 0.83,
+                }
+            )
+
         summary = "系统已使用内置 mock 模式完成演示评审，结果仅用于联调和流程验证。"
-        return {"summary": summary, "issues": issues}
+        return {"summary": summary, "issues": issues, "compliance_reviews": compliance_reviews}
 
     def _extract_prompt_snippets(self, user_prompt: str) -> List[Dict[str, str]]:
         lines = [line.strip() for line in user_prompt.splitlines() if line.strip()]
@@ -192,3 +233,39 @@ class LLMClient:
                 }
             )
         return snippets
+
+    def _extract_compliance_points(self, user_prompt: str) -> List[Dict[str, str]]:
+        points = []
+        collecting = False
+        current: Dict[str, str] = {}
+        for raw_line in user_prompt.splitlines():
+            line = raw_line.rstrip()
+            if line.startswith("合规点清单如下："):
+                collecting = True
+                continue
+            if collecting and line.startswith("待评审文本如下："):
+                break
+            if not collecting:
+                continue
+            stripped = line.strip()
+            if not stripped:
+                continue
+            if re.match(r"^\d+\.\s+编码：", stripped):
+                if current.get("point_code"):
+                    points.append(current)
+                current = {"point_code": stripped.split("编码：", 1)[1].strip()}
+            elif "：" in stripped and current:
+                key, value = stripped.split("：", 1)
+                field_map = {
+                    "名称": "point_name",
+                    "维度": "dimension",
+                    "依据": "basis_reference",
+                    "提示": "prompt_hint",
+                    "默认风险等级": "risk_level_default",
+                }
+                mapped_key = field_map.get(key.strip())
+                if mapped_key:
+                    current[mapped_key] = value.strip()
+        if current.get("point_code"):
+            points.append(current)
+        return points

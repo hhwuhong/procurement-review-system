@@ -1,0 +1,100 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+  <div>
+    <h3 class="h5 mb-1">合规点管理</h3>
+    <div class="text-muted">维护 AI 逐项审查所使用的合规点基础表。</div>
+  </div>
+  <div class="d-flex gap-2">
+    <a href="{{ url_for('admin.compliance_point_import') }}" class="btn btn-outline-secondary">批量导入</a>
+    <a href="{{ url_for('admin.compliance_point_create') }}" class="btn btn-primary">新增合规点</a>
+  </div>
+</div>
+
+<div class="card mb-3">
+  <div class="card-body">
+    <form class="row g-3">
+      <div class="col-md-3">
+        <input type="text" name="keyword" class="form-control" placeholder="编码/名称/检查内容" value="{{ filters.keyword }}">
+      </div>
+      <div class="col-md-2">
+        <select name="dimension" class="form-select">
+          <option value="">全部维度</option>
+          {% for item in dimensions %}
+          <option value="{{ item }}" {% if filters.dimension == item %}selected{% endif %}>{{ item }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-md-2">
+        <select name="enabled" class="form-select">
+          <option value="">全部状态</option>
+          <option value="1" {% if filters.enabled == '1' %}selected{% endif %}>启用</option>
+          <option value="0" {% if filters.enabled == '0' %}selected{% endif %}>停用</option>
+        </select>
+      </div>
+      <div class="col-md-3">
+        <select name="procurement_method" class="form-select">
+          <option value="">全部采购方式</option>
+          {% for item in procurement_methods %}
+          <option value="{{ item }}" {% if filters.procurement_method == item %}selected{% endif %}>{{ item }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-md-2">
+        <button class="btn btn-outline-primary w-100">筛选</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="card">
+  <div class="table-responsive">
+    <table class="table table-hover align-middle mb-0">
+      <thead>
+        <tr>
+          <th>编码</th>
+          <th>名称</th>
+          <th>维度</th>
+          <th>分类</th>
+          <th>适用采购方式</th>
+          <th>排序</th>
+          <th>状态</th>
+          <th>操作</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for point in points %}
+        <tr>
+          <td>{{ point.point_code }}</td>
+          <td>{{ point.point_name }}</td>
+          <td>{{ point.dimension }}</td>
+          <td>{{ point.category or '-' }}</td>
+          <td>{{ point.applicable_procurement_type or '全部' }}</td>
+          <td>{{ point.sort_no }}</td>
+          <td>
+            {% if point.enabled %}
+            <span class="badge text-bg-success">启用</span>
+            {% else %}
+            <span class="badge text-bg-secondary">停用</span>
+            {% endif %}
+          </td>
+          <td>
+            <div class="d-flex gap-2">
+              <a href="{{ url_for('admin.compliance_point_edit', point_id=point.id) }}" class="btn btn-sm btn-outline-primary">编辑</a>
+              <form method="post" action="{{ url_for('admin.compliance_point_toggle', point_id=point.id) }}">
+                <button class="btn btn-sm btn-outline-secondary">{{ '停用' if point.enabled else '启用' }}</button>
+              </form>
+              <form method="post" action="{{ url_for('admin.compliance_point_delete', point_id=point.id) }}" onsubmit="return confirm('确认删除该合规点？');">
+                <button class="btn btn-sm btn-outline-danger">删除</button>
+              </form>
+            </div>
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="8" class="text-center text-muted py-4">暂无合规点数据</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
