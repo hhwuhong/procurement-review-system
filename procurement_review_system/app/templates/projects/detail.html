@@ -168,7 +168,13 @@
       <div class="card-body">
         <div class="d-flex flex-wrap gap-2">
           {% if (g.current_user.has_role('admin') or g.current_user.has_role('purchase_admin')) and project.current_status in ['pending_review', 'ai_pre_review_failed'] %}
-          <form method="post" action="{{ url_for('projects.run_ai_pre_review', project_id=project.id) }}">
+          <form
+            method="post"
+            action="{{ url_for('projects.run_ai_pre_review', project_id=project.id) }}"
+            data-ai-stream-form="pre-review"
+            data-ai-stream-action="{{ url_for('projects.run_ai_pre_review_stream', project_id=project.id) }}"
+            data-ai-stream-title="AI 初步评审中"
+          >
             <button class="btn btn-primary">执行 AI 初步评审</button>
           </form>
           {% endif %}
@@ -258,7 +264,13 @@
           <a href="{{ url_for('projects.ai_pre_review_result', project_id=project.id) }}" class="btn btn-sm btn-outline-primary">查看 AI 初审结果</a>
           <a href="{{ url_for('projects.ai_pre_review_document', project_id=project.id) }}" class="btn btn-sm btn-outline-secondary">查看带高亮文件</a>
           {% if g.current_user.has_role('admin') or g.current_user.has_role('purchase_admin') %}
-          <form method="post" action="{{ url_for('projects.run_ai_pre_review', project_id=project.id) }}">
+          <form
+            method="post"
+            action="{{ url_for('projects.run_ai_pre_review', project_id=project.id) }}"
+            data-ai-stream-form="pre-review"
+            data-ai-stream-action="{{ url_for('projects.run_ai_pre_review_stream', project_id=project.id) }}"
+            data-ai-stream-title="AI 初步评审中"
+          >
             <button class="btn btn-sm btn-outline-danger">重试 AI 初步评审</button>
           </form>
           {% endif %}

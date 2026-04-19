@@ -1,4 +1,20 @@
-from flask import Blueprint, abort, current_app, flash, g, redirect, render_template, request, send_file, session, url_for
+import json
+
+from flask import (
+    Blueprint,
+    Response,
+    abort,
+    current_app,
+    flash,
+    g,
+    redirect,
+    render_template,
+    request,
+    send_file,
+    session,
+    stream_with_context,
+    url_for,
+)
 
 from app.models import ProjectFile, ProjectImportLog, ReviewAssignment, ReviewBatch, ReviewRecord, User, WorkflowLog
 from app.services.ai_pre_review_service import AiPreReviewService
@@ -319,6 +335,42 @@ def run_ai_pre_review(project_id):
     except Exception as exc:  # noqa: BLE001
         flash(str(exc), "danger")
     return redirect(url_for("projects.project_detail", project_id=project.id))
+
+
+@project_bp.route("/<int:project_id>/ai-pre-review/run-stream", methods=["POST"])
+@login_required
+@role_required("admin", "purchase_admin")
+def run_ai_pre_review_stream(project_id):
+    project = _get_accessible_project(project_id)
+    user_id = session["user_id"]
+
+    def emit(event_type: str, payload: dict):
+        body = dict(payload or {})
+        body.setdefault("event", event_type)
+        if event_type == "completed":
+            body.setdefault("redirect_url", url_for("projects.ai_pre_review_result", project_id=project.id))
+            body.setdefault("reload_url", url_for("projects.project_detail", project_id=project.id))
+        return f"event: {event_type}\ndata: {json.dumps(body, ensure_ascii=False)}\n\n"
+
+    @stream_with_context
+    def generate():
+        service = AiPreReviewService()
+        yield emit(
+            "status",
+            {
+                "message": "已接收 AI 初步评审请求，正在准备调用大模型。",
+                "project_id": project.id,
+                "project_name": project.display_name,
+            },
+        )
+        for event in service.stream_pre_review(project, user_id):
+            yield emit(event.get("event", "status"), event)
+
+    headers = {
+        "Cache-Control": "no-cache",
+        "X-Accel-Buffering": "no",
+    }
+    return Response(generate(), mimetype="text/event-stream", headers=headers)
 
 
 @project_bp.route("/<int:project_id>/ai-pre-review")

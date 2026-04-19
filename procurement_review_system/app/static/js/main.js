@@ -13,6 +13,7 @@ document.addEventListener("DOMContentLoaded", () => {
   initProjectListFilters();
   initProjectToolbarTools();
   initConfirmActions();
+  initAiStreamForms();
   initAnnotationViewer();
 });
 
@@ -312,6 +313,211 @@ function initAnnotationViewer() {
   }
 
   refreshVisibility();
+}
+
+function initAiStreamForms() {
+  const forms = document.querySelectorAll("form[data-ai-stream-form]");
+  const modalElement = document.getElementById("aiStreamModal");
+  if (!forms.length || !modalElement || typeof bootstrap === "undefined" || typeof window.fetch !== "function") {
+    return;
+  }
+
+  const modal = new bootstrap.Modal(modalElement, {
+    backdrop: "static",
+    keyboard: false,
+  });
+  const titleNode = document.getElementById("aiStreamModalTitle");
+  const statusNode = document.getElementById("aiStreamModalStatus");
+  const progressNode = document.getElementById("aiStreamProgressLog");
+  const outputNode = document.getElementById("aiStreamOutput");
+  const closeButton = document.getElementById("aiStreamModalClose");
+  const dismissButton = document.getElementById("aiStreamDismissButton");
+  const resultLink = document.getElementById("aiStreamResultLink");
+  const footerHint = document.getElementById("aiStreamFooterHint");
+  if (!titleNode || !statusNode || !progressNode || !outputNode || !closeButton || !dismissButton || !resultLink || !footerHint) {
+    return;
+  }
+
+  let activeController = null;
+  let shouldReloadAfterClose = false;
+  let completedRedirectUrl = "";
+  let completedReloadUrl = "";
+
+  function setClosable(enabled) {
+    closeButton.disabled = !enabled;
+    dismissButton.disabled = !enabled;
+  }
+
+  function appendProgress(message, stateClass = "") {
+    const item = document.createElement("div");
+    item.className = `ai-stream-log-item ${stateClass}`.trim();
+    item.innerHTML = `
+      <div class="small text-muted mb-1">${new Date().toLocaleTimeString("zh-CN", { hour12: false })}</div>
+      <div>${escapeHtml(message || "-")}</div>
+    `;
+    progressNode.appendChild(item);
+    progressNode.scrollTop = progressNode.scrollHeight;
+  }
+
+  function appendOutput(text) {
+    outputNode.textContent += text;
+    outputNode.scrollTop = outputNode.scrollHeight;
+  }
+
+  function resetModal(form) {
+    titleNode.textContent = form.dataset.aiStreamTitle || "AI 大模型执行中";
+    statusNode.textContent = "正在提交请求…";
+    progressNode.innerHTML = "";
+    outputNode.textContent = "";
+    resultLink.classList.add("d-none");
+    resultLink.removeAttribute("href");
+    footerHint.textContent = "执行中请勿关闭页面。";
+    completedRedirectUrl = "";
+    completedReloadUrl = "";
+    shouldReloadAfterClose = false;
+    setClosable(false);
+  }
+
+  async function consumeEventStream(response) {
+    if (!response.ok || !response.body) {
+      const errorText = await response.text();
+      throw new Error(errorText || `请求失败，HTTP ${response.status}`);
+    }
+
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder("utf-8");
+    let buffer = "";
+
+    while (true) {
+      const { value, done } = await reader.read();
+      buffer += decoder.decode(value || new Uint8Array(), { stream: !done });
+      let boundaryIndex = buffer.indexOf("\n\n");
+      while (boundaryIndex >= 0) {
+        const rawEvent = buffer.slice(0, boundaryIndex);
+        buffer = buffer.slice(boundaryIndex + 2);
+        handleServerEvent(rawEvent);
+        boundaryIndex = buffer.indexOf("\n\n");
+      }
+      if (done) {
+        if (buffer.trim()) {
+          handleServerEvent(buffer);
+        }
+        break;
+      }
+    }
+  }
+
+  function handleServerEvent(rawEvent) {
+    const lines = rawEvent
+      .split("\n")
+      .map((line) => line.trim())
+      .filter(Boolean);
+    if (!lines.length) {
+      return;
+    }
+    let eventType = "message";
+    const dataLines = [];
+    lines.forEach((line) => {
+      if (line.startsWith("event:")) {
+        eventType = line.slice(6).trim();
+      } else if (line.startsWith("data:")) {
+        dataLines.push(line.slice(5).trim());
+      }
+    });
+    if (!dataLines.length) {
+      return;
+    }
+
+    let payload = {};
+    try {
+      payload = JSON.parse(dataLines.join("\n"));
+    } catch (_error) {
+      payload = { message: dataLines.join("\n") };
+    }
+
+    if (eventType === "delta") {
+      statusNode.textContent = "大模型正在返回内容…";
+      appendOutput(payload.message || "");
+      return;
+    }
+
+    if (eventType === "status") {
+      statusNode.textContent = payload.message || "正在执行…";
+      appendProgress(payload.message || "正在执行…");
+      return;
+    }
+
+    if (eventType === "completed") {
+      statusNode.textContent = payload.message || "执行完成";
+      appendProgress(payload.message || "执行完成", "is-completed");
+      completedRedirectUrl = payload.redirect_url || "";
+      completedReloadUrl = payload.reload_url || "";
+      if (completedRedirectUrl) {
+        resultLink.href = completedRedirectUrl;
+        resultLink.classList.remove("d-none");
+      }
+      footerHint.textContent = "执行完成，可关闭弹窗或直接查看结果。";
+      shouldReloadAfterClose = true;
+      setClosable(true);
+      return;
+    }
+
+    if (eventType === "error") {
+      statusNode.textContent = payload.message || "执行失败";
+      appendProgress(payload.message || "执行失败", "is-error");
+      footerHint.textContent = "执行失败，可关闭弹窗后重新发起。";
+      setClosable(true);
+    }
+  }
+
+  forms.forEach((form) => {
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const streamUrl = form.dataset.aiStreamAction;
+      if (!streamUrl) {
+        form.submit();
+        return;
+      }
+
+      resetModal(form);
+      appendProgress("请求已发出，等待服务端响应。");
+      modal.show();
+      activeController = new AbortController();
+
+      try {
+        const response = await fetch(streamUrl, {
+          method: "POST",
+          body: new FormData(form),
+          headers: {
+            Accept: "text/event-stream",
+            "X-Requested-With": "XMLHttpRequest",
+          },
+          signal: activeController.signal,
+        });
+        await consumeEventStream(response);
+      } catch (error) {
+        if (error.name === "AbortError") {
+          return;
+        }
+        statusNode.textContent = "执行失败";
+        appendProgress(error.message || "流式请求失败。", "is-error");
+        footerHint.textContent = "执行失败，可关闭弹窗后重新发起。";
+        setClosable(true);
+      } finally {
+        activeController = null;
+      }
+    });
+  });
+
+  modalElement.addEventListener("hidden.bs.modal", () => {
+    if (activeController) {
+      activeController.abort();
+      activeController = null;
+    }
+    if (shouldReloadAfterClose) {
+      window.location.href = completedRedirectUrl || completedReloadUrl || window.location.href;
+    }
+  });
 }
 
 function escapeHtml(text) {

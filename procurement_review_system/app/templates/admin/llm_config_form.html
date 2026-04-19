@@ -46,7 +46,7 @@
       <div class="col-md-4">
         <label class="form-label">Max Tokens</label>
         <input type="number" name="max_tokens" min="1" class="form-control" value="{{ request.form.get('max_tokens', config_item.max_tokens if config_item and config_item.max_tokens is not none else default_max_tokens) }}">
-        <div class="form-text">默认 `{{ default_max_tokens }}`，请求体将以 `max_tokens` 字段发送。</div>
+        <div class="form-text">默认 `{{ default_max_tokens }}`，请求体将以 `max_tokens` 字段发送。阿里云兼容接口当前上限为 `65536`。AI 初步评审、AI 评审、AI 复审会按系统策略进一步收敛到更保守的输出上限，以降低超时风险。</div>
       </div>
       <div class="col-md-4">
         <label class="form-label">是否启用</label>

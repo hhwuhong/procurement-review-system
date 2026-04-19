@@ -1,5 +1,6 @@
 from __future__ import annotations
 from pathlib import Path
+import re
 
 from flask import current_app
 
@@ -31,46 +32,12 @@ class AiPreReviewService:
         return self.parser.parse(file_record)
 
     def run_pre_review(self, project: Project, user_id: int):
-        current_file = FileService.get_current_main_file(project.id)
-        if not current_file:
-            raise ValueError("当前项目尚未上传主采购文件，无法执行 AI 初步评审。")
-        parsed = self.ensure_parsed(current_file)
-        if not parsed.text_content:
-            raise ValueError("采购文件解析结果为空，无法执行 AI 初步评审。")
-
-        diagnostics = ComplianceService.build_project_match_diagnostics(project)
-        compliance_points = diagnostics["matched_points"]
-        if not compliance_points:
-            message = (
-                self.NO_COMPLIANCE_POINTS_MESSAGE
-                if diagnostics["enabled_total"] == 0
-                else self.NO_APPLICABLE_COMPLIANCE_POINTS_MESSAGE
-            )
-            current_app.logger.warning(
-                "[AI初审] 项目 %s（%s）未进入 AI 初步评审：%s，enabled_total=%s，matched_total=%s，matched_codes=%s",
-                project.display_name,
-                project.project_code,
-                message,
-                diagnostics["enabled_total"],
-                diagnostics["matched_total"],
-                diagnostics["matched_codes"],
-            )
-            raise ValueError(message)
-
-        pre_review = AiPreReview(
-            project_id=project.id,
-            file_id=current_file.id,
-            status="处理中",
-            llm_model=self.llm_client.model or "mock-pre-review-model",
-            created_by=user_id,
-        )
-        db.session.add(pre_review)
-        db.session.commit()
-
+        current_file, parsed, diagnostics, compliance_points, prompt_text = self._prepare_review_context(project)
+        pre_review = self._create_pre_review(project, current_file, user_id)
         WorkflowService.start_ai_pre_review(project, user_id)
-
         try:
-            result = self._invoke_pre_review(project, parsed.text_content, compliance_points)
+            result = self._invoke_pre_review(project, prompt_text, compliance_points)
+            result = self._complete_compliance_reviews(result, compliance_points)
             self._persist_result(pre_review, parsed, result, compliance_points)
             pre_review.status = "成功"
             WorkflowService.complete_ai_pre_review(project, user_id, "AI 初步评审完成")
@@ -82,6 +49,38 @@ class AiPreReviewService:
             db.session.commit()
             raise
         return pre_review
+
+    def stream_pre_review(self, project: Project, user_id: int):
+        try:
+            yield self._build_event("status", "正在检查主采购文件。")
+            current_file, parsed, diagnostics, compliance_points, prompt_text = self._prepare_review_context(project)
+            truncation_note = "，已自动压缩长文本以降低超时风险" if len(prompt_text) < len(parsed.text_content or "") else ""
+            yield self._build_event(
+                "status",
+                f"文本解析完成，可用文本 {len(prompt_text)} 字；命中 {len(compliance_points)} 条合规点{truncation_note}。",
+            )
+            pre_review = self._create_pre_review(project, current_file, user_id)
+            WorkflowService.start_ai_pre_review(project, user_id)
+            yield self._build_event("status", f"开始调用模型 {pre_review.llm_model}。")
+            result = yield from self._invoke_pre_review_stream(project, prompt_text, compliance_points)
+            result = self._complete_compliance_reviews(result, compliance_points)
+            yield self._build_event("status", "模型输出完成，正在写入评审结果。")
+            self._persist_result(pre_review, parsed, result, compliance_points)
+            pre_review.status = "成功"
+            WorkflowService.complete_ai_pre_review(project, user_id, "AI 初步评审完成")
+            db.session.commit()
+            yield self._build_event(
+                "completed",
+                pre_review.summary or "AI 初步评审完成。",
+                pre_review_id=pre_review.id,
+            )
+        except Exception as exc:  # noqa: BLE001
+            if "pre_review" in locals():
+                pre_review.status = "失败"
+                pre_review.error_message = str(exc)[:500]
+                WorkflowService.fail_ai_pre_review(project, user_id, str(exc))
+                db.session.commit()
+            yield self._build_event("error", str(exc))
 
     def _invoke_pre_review(self, project: Project, text: str, compliance_points: list[CompliancePoint]):
         user_prompt = self.user_prompt_tpl.format(
@@ -95,6 +94,25 @@ class AiPreReviewService:
             document_text=text,
         )
         return self.llm_client.review_text(self.system_prompt, user_prompt, request_mode="AI初步评审")
+
+    def _invoke_pre_review_stream(self, project: Project, text: str, compliance_points: list[CompliancePoint]):
+        user_prompt = self.user_prompt_tpl.format(
+            project_name=project.display_name,
+            project_code=project.project_code,
+            procurement_method=project.procurement_method,
+            procurement_type=project.procurement_type,
+            project_category=project.project_category,
+            department=project.department,
+            compliance_points_block=self._build_compliance_points_block(compliance_points),
+            document_text=text,
+        )
+        stream = self.llm_client.review_text_stream(self.system_prompt, user_prompt, request_mode="AI初步评审")
+        while True:
+            try:
+                chunk = next(stream)
+            except StopIteration as stop:
+                return stop.value
+            yield self._build_event("delta", chunk)
 
     def _persist_result(self, pre_review: AiPreReview, parsed: ParsedDocument, result: dict, compliance_points: list[CompliancePoint]):
         pre_review.summary = str(result.get("summary", "")).strip()
@@ -230,6 +248,48 @@ class AiPreReviewService:
             )
         )
 
+    def _prepare_review_context(self, project: Project):
+        current_file = FileService.get_current_main_file(project.id)
+        if not current_file:
+            raise ValueError("当前项目尚未上传主采购文件，无法执行 AI 初步评审。")
+        parsed = self.ensure_parsed(current_file)
+        if not parsed.text_content:
+            raise ValueError("采购文件解析结果为空，无法执行 AI 初步评审。")
+
+        diagnostics = ComplianceService.build_project_match_diagnostics(project)
+        compliance_points = diagnostics["matched_points"]
+        if not compliance_points:
+            message = (
+                self.NO_COMPLIANCE_POINTS_MESSAGE
+                if diagnostics["enabled_total"] == 0
+                else self.NO_APPLICABLE_COMPLIANCE_POINTS_MESSAGE
+            )
+            current_app.logger.warning(
+                "[AI初审] 项目 %s（%s）未进入 AI 初步评审：%s，enabled_total=%s，matched_total=%s，matched_codes=%s",
+                project.display_name,
+                project.project_code,
+                message,
+                diagnostics["enabled_total"],
+                diagnostics["matched_total"],
+                diagnostics["matched_codes"],
+            )
+            raise ValueError(message)
+
+        prompt_text = self._build_prompt_document_text(parsed.text_content)
+        return current_file, parsed, diagnostics, compliance_points, prompt_text
+
+    def _create_pre_review(self, project: Project, current_file: ProjectFile, user_id: int):
+        pre_review = AiPreReview(
+            project_id=project.id,
+            file_id=current_file.id,
+            status="处理中",
+            llm_model=self.llm_client.model or "mock-pre-review-model",
+            created_by=user_id,
+        )
+        db.session.add(pre_review)
+        db.session.commit()
+        return pre_review
+
     @staticmethod
     def _normalize_bool(value):
         if isinstance(value, bool):
@@ -263,17 +323,71 @@ class AiPreReviewService:
                         f"{index}. 编码：{point.point_code}",
                         f"   名称：{point.point_name}",
                         f"   维度：{point.dimension}",
-                        f"   分类：{point.category or '未分类'}",
-                        f"   适用采购方式：{point.applicable_procurement_type or '全部'}",
-                        f"   适用项目类别：{point.applicable_project_type or '全部'}",
                         f"   检查内容：{point.check_content}",
                         f"   审查关注点：{point.review_focus or '无'}",
                         f"   依据：{point.basis_reference or '依据不足，建议人工确认'}",
                         f"   提示：{point.prompt_hint or '无'}",
                         f"   默认风险等级：{point.risk_level_default}",
                         f"   默认必须整改：{'是' if point.required_fix_default else '否'}",
-                        f"   关键词：{point.keywords or '无'}",
                     ]
                 )
             )
         return "\n\n".join(blocks)
+
+    @staticmethod
+    def _build_event(event_type: str, message: str, **extra):
+        payload = {"event": event_type, "message": message}
+        payload.update(extra)
+        return payload
+
+    def _build_prompt_document_text(self, text: str) -> str:
+        normalized = re.sub(r"\n{3,}", "\n\n", str(text or "")).strip()
+        max_length = int(current_app.config.get("AI_PRE_REVIEW_MAX_TEXT_LENGTH", 6000) or 6000)
+        if len(normalized) <= max_length:
+            return normalized
+        marker = f"\n\n[中间内容已截断，原文共 {len(normalized)} 字，系统保留首尾关键信息用于预审]\n\n"
+        if max_length <= len(marker) + 100:
+            compact_marker = f"...[内容已截断，原文共 {len(normalized)} 字]..."
+            compact_budget = max(max_length - len(compact_marker), 20)
+            head_length = max(int(compact_budget * 0.7), 10)
+            tail_length = max(compact_budget - head_length, 10)
+            return f"{normalized[:head_length]}{compact_marker}{normalized[-tail_length:]}"
+        budget = max(max_length - len(marker), 200)
+        head_length = max(int(budget * 0.65), 120)
+        tail_length = max(budget - head_length, 80)
+        head_text = normalized[:head_length].rstrip()
+        tail_text = normalized[-tail_length:].lstrip()
+        return f"{head_text}{marker}{tail_text}".strip()
+
+    def _complete_compliance_reviews(self, result: dict, compliance_points: list[CompliancePoint]) -> dict:
+        payload = dict(result or {})
+        existing_reviews = payload.get("compliance_reviews", [])
+        if not isinstance(existing_reviews, list):
+            existing_reviews = []
+
+        existing_codes = {
+            str(item.get("point_code", "")).strip()
+            for item in existing_reviews
+            if isinstance(item, dict) and str(item.get("point_code", "")).strip()
+        }
+        for point in compliance_points:
+            if point.point_code in existing_codes:
+                continue
+            existing_reviews.append(
+                {
+                    "point_code": point.point_code,
+                    "point_name": point.point_name,
+                    "dimension": point.dimension,
+                    "matched": False,
+                    "source_text": "",
+                    "conclusion": "未提及",
+                    "problem": "模型未返回该合规点结论，系统已自动补齐为未提及，建议人工确认。",
+                    "risk_level": point.risk_level_default,
+                    "basis": point.basis_reference or "依据不足，建议人工确认",
+                    "suggestion": point.prompt_hint or "建议人工补充核查该合规点。",
+                    "required_fix": False,
+                    "confidence": 0.0,
+                }
+            )
+        payload["compliance_reviews"] = existing_reviews
+        return payload

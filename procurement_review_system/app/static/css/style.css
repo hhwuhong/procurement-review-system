@@ -258,6 +258,41 @@ body {
   margin-right: 8px;
 }
 
+.ai-stream-log {
+  max-height: 50vh;
+  overflow-y: auto;
+}
+
+.ai-stream-log-item {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #fff;
+  border: 1px solid #e5e7eb;
+  margin-bottom: 10px;
+}
+
+.ai-stream-log-item.is-error {
+  border-color: #fecaca;
+  background: #fef2f2;
+  color: #991b1b;
+}
+
+.ai-stream-log-item.is-completed {
+  border-color: #bbf7d0;
+  background: #f0fdf4;
+  color: #166534;
+}
+
+.ai-stream-output {
+  min-height: 50vh;
+  max-height: 50vh;
+  overflow-y: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-size: 0.9rem;
+  line-height: 1.65;
+}
+
 .risk-panel-dot.dim-财务 { background: #f59e0b; }
 .risk-panel-dot.dim-审计 { background: #3b82f6; }
 .risk-panel-dot.dim-法规 { background: #ef4444; }

@@ -11,6 +11,8 @@ from app.services.log_service import LogService
 from app.utils.llm import (
     DEFAULT_LLM_MAX_TOKENS,
     DEFAULT_LLM_MODEL,
+    MAX_LLM_MAX_TOKENS,
+    normalize_max_tokens,
     resolve_chat_completions_url,
     validate_api_key_format,
 )
@@ -18,6 +20,14 @@ from app.utils.llm import (
 
 class LLMClient:
     """兼容 OpenAI 风格接口的通用客户端。"""
+
+    REQUEST_MODE_PROFILES = {
+        "AI初步评审": {"max_tokens_cap": 3200, "timeout_floor": 180, "timeout_retry_max_tokens": 1600},
+        "AI评审": {"max_tokens_cap": 6000, "timeout_floor": 120, "timeout_retry_max_tokens": 3000},
+        "AI复审": {"max_tokens_cap": 6000, "timeout_floor": 120, "timeout_retry_max_tokens": 3000},
+        "DashScope开发联调": {"max_tokens_cap": 512, "timeout_floor": 30, "timeout_retry_max_tokens": 256},
+        "鉴权诊断": {"max_tokens_cap": 256, "timeout_floor": 30, "timeout_retry_max_tokens": 128},
+    }
 
     def __init__(self):
         runtime_config = LLMConfigService.get_runtime_config()
@@ -30,10 +40,11 @@ class LLMClient:
         self.api_key_source = runtime_config.get("api_key_source", runtime_config.get("source", "database"))
         self.model = runtime_config.get("model", "") or DEFAULT_LLM_MODEL
         self.timeout = runtime_config.get("timeout", 60) or 60
-        self.max_tokens = runtime_config.get("max_tokens", DEFAULT_LLM_MAX_TOKENS) or DEFAULT_LLM_MAX_TOKENS
+        self.max_tokens = normalize_max_tokens(runtime_config.get("max_tokens", DEFAULT_LLM_MAX_TOKENS))
         self.temperature = runtime_config.get("temperature", 0.2)
         self.auth_retry_count = 1
         self.network_retry_count = 2
+        self.timeout_retry_count = 1
 
     @property
     def enabled(self) -> bool:
@@ -67,10 +78,11 @@ class LLMClient:
             {"role": "system", "content": system_prompt},
             {"role": "user", "content": user_prompt},
         ]
+        request_strategy = self._resolve_request_strategy(request_mode)
         payload = self.build_chat_payload(
             messages,
             self.model,
-            self.max_tokens,
+            request_strategy["max_tokens"],
             temperature=self.temperature,
             expect_json=expect_json,
         )
@@ -79,6 +91,7 @@ class LLMClient:
         start = time.time()
         request_summary = self._build_request_summary(messages, payload, request_mode=request_mode)
         effective_request_url = self._get_request_url_or_raise()
+        effective_timeout = request_strategy["timeout"]
         api_key_summary = self._masked_api_key(self.api_key)
         response_summary = ""
         try:
@@ -90,8 +103,8 @@ class LLMClient:
                 self.raw_base_url,
                 effective_request_url,
                 self.model,
-                self.max_tokens,
-                self.timeout,
+                payload.get("max_tokens"),
+                effective_timeout,
                 self.api_key_source,
                 api_key_summary,
                 self._summarize_content(payload),
@@ -100,6 +113,9 @@ class LLMClient:
                 effective_request_url,
                 headers=headers,
                 payload=payload,
+                timeout=effective_timeout,
+                request_mode=request_mode,
+                timeout_retry_max_tokens=request_strategy["timeout_retry_max_tokens"],
             )
             api_key_summary = self._masked_api_key(self.api_key)
             data = response_info["data"]
@@ -122,8 +138,8 @@ class LLMClient:
                 config_source=self.config_source,
                 config_name=self.config_name,
                 request_mode=request_mode,
-                max_tokens=self.max_tokens,
-                timeout=self.timeout,
+                max_tokens=payload.get("max_tokens"),
+                timeout=effective_timeout,
                 api_key_summary=api_key_summary,
             )
             return content
@@ -143,8 +159,8 @@ class LLMClient:
                 config_source=self.config_source,
                 config_name=self.config_name,
                 request_mode=request_mode,
-                max_tokens=self.max_tokens,
-                timeout=self.timeout,
+                max_tokens=payload.get("max_tokens"),
+                timeout=effective_timeout,
                 api_key_summary=api_key_summary,
             )
             current_app.logger.warning(
@@ -153,7 +169,7 @@ class LLMClient:
                 self.config_name,
                 request_mode,
                 effective_request_url,
-                self.timeout,
+                effective_timeout,
                 str(exc),
             )
             raise RuntimeError(message) from exc
@@ -173,8 +189,8 @@ class LLMClient:
                 config_source=self.config_source,
                 config_name=self.config_name,
                 request_mode=request_mode,
-                max_tokens=self.max_tokens,
-                timeout=self.timeout,
+                max_tokens=payload.get("max_tokens"),
+                timeout=effective_timeout,
                 api_key_summary=api_key_summary,
             )
             current_app.logger.warning(
@@ -204,8 +220,8 @@ class LLMClient:
                 config_source=self.config_source,
                 config_name=self.config_name,
                 request_mode=request_mode,
-                max_tokens=self.max_tokens,
-                timeout=self.timeout,
+                max_tokens=payload.get("max_tokens"),
+                timeout=effective_timeout,
                 api_key_summary=api_key_summary,
             )
             current_app.logger.warning(
@@ -216,8 +232,8 @@ class LLMClient:
                 self.raw_base_url,
                 effective_request_url,
                 self.model,
-                self.max_tokens,
-                self.timeout,
+                payload.get("max_tokens"),
+                effective_timeout,
                 message,
             )
             raise RuntimeError(message) from exc
@@ -237,8 +253,8 @@ class LLMClient:
                 config_source=self.config_source,
                 config_name=self.config_name,
                 request_mode=request_mode,
-                max_tokens=self.max_tokens,
-                timeout=self.timeout,
+                max_tokens=payload.get("max_tokens"),
+                timeout=effective_timeout,
                 api_key_summary=api_key_summary,
             )
             current_app.logger.warning(
@@ -266,8 +282,8 @@ class LLMClient:
                 config_source=self.config_source,
                 config_name=self.config_name,
                 request_mode=request_mode,
-                max_tokens=self.max_tokens,
-                timeout=self.timeout,
+                max_tokens=payload.get("max_tokens"),
+                timeout=effective_timeout,
                 api_key_summary=api_key_summary,
             )
             current_app.logger.warning(
@@ -278,8 +294,8 @@ class LLMClient:
                 self.raw_base_url,
                 effective_request_url,
                 self.model,
-                self.max_tokens,
-                self.timeout,
+                payload.get("max_tokens"),
+                effective_timeout,
                 message,
             )
             raise
@@ -288,12 +304,260 @@ class LLMClient:
         response_text = self.chat(system_prompt, user_prompt, request_mode=request_mode, expect_json=True)
         return self.parse_json_response(response_text)
 
-    def build_chat_payload(self, messages, model: str, max_tokens: int, temperature=None, expect_json: bool = False):
+    def review_text_stream(self, system_prompt: str, user_prompt: str, *, request_mode: str = "智能评审"):
+        response_text = yield from self.chat_stream(
+            system_prompt,
+            user_prompt,
+            request_mode=request_mode,
+            expect_json=True,
+        )
+        return self.parse_json_response(response_text)
+
+    def chat_stream(
+        self,
+        system_prompt: str,
+        user_prompt: str,
+        *,
+        request_mode: str = "通用对话",
+        expect_json: bool = False,
+    ):
+        if not self.enabled:
+            if self.mock_enabled:
+                mock_result = (
+                    self._mock_pre_review_result(user_prompt)
+                    if self._is_pre_review_prompt(system_prompt, user_prompt)
+                    else self._mock_review_result(user_prompt)
+                )
+                content = json.dumps(mock_result, ensure_ascii=False, indent=2)
+                for chunk in self._split_stream_text(content):
+                    yield chunk
+                LogService.record_llm_call(
+                    self.model or "mock-review-model",
+                    user_prompt[:300],
+                    json.dumps({"streamed": True, "content_preview": content[:300]}, ensure_ascii=False),
+                    True,
+                    1,
+                    error_message="未配置可用大模型，已使用 mock 模式返回演示结果。",
+                    request_mode=request_mode,
+                    max_tokens=self.max_tokens,
+                    timeout=self.timeout,
+                    api_key_summary=self._masked_api_key(),
+                )
+                return content
+            raise RuntimeError("当前未配置可用大模型，请联系系统管理员在页面中完成大模型配置并启用。")
+
+        messages = [
+            {"role": "system", "content": system_prompt},
+            {"role": "user", "content": user_prompt},
+        ]
+        request_strategy = self._resolve_request_strategy(request_mode)
+        payload = self.build_chat_payload(
+            messages,
+            self.model,
+            request_strategy["max_tokens"],
+            temperature=self.temperature,
+            expect_json=expect_json,
+            stream=True,
+        )
+        self._validate_api_key_or_raise()
+        headers = self._build_headers(self.api_key)
+        start = time.time()
+        request_summary = self._build_request_summary(messages, payload, request_mode=request_mode)
+        effective_request_url = self._get_request_url_or_raise()
+        effective_timeout = request_strategy["timeout"]
+        api_key_summary = self._masked_api_key(self.api_key)
+        response_summary = ""
+        streamed_content = ""
+        try:
+            current_app.logger.info(
+                "[LLM流式请求] source=%s config=%s mode=%s raw_base_url=%s request_url=%s model=%s max_tokens=%s timeout=%s key_source=%s key=%s payload=%s",
+                self.config_source,
+                self.config_name,
+                request_mode,
+                self.raw_base_url,
+                effective_request_url,
+                self.model,
+                payload.get("max_tokens"),
+                effective_timeout,
+                self.api_key_source,
+                api_key_summary,
+                self._summarize_content(payload),
+            )
+            streamed_content = yield from self.send_streaming_chat_completion_request(
+                effective_request_url,
+                headers=headers,
+                payload=payload,
+                timeout=effective_timeout,
+                request_mode=request_mode,
+                timeout_retry_max_tokens=request_strategy["timeout_retry_max_tokens"],
+            )
+            duration = int((time.time() - start) * 1000)
+            response_summary = json.dumps(
+                {
+                    "streamed": True,
+                    "content_preview": streamed_content[:500],
+                    "content_length": len(streamed_content),
+                },
+                ensure_ascii=False,
+            )
+            LogService.record_llm_call(
+                self.model,
+                request_summary,
+                response_summary,
+                True,
+                duration,
+                base_url=self.raw_base_url,
+                request_url=effective_request_url,
+                config_source=self.config_source,
+                config_name=self.config_name,
+                request_mode=request_mode,
+                max_tokens=payload.get("max_tokens"),
+                timeout=effective_timeout,
+                api_key_summary=api_key_summary,
+            )
+            return streamed_content
+        except requests.Timeout as exc:
+            duration = int((time.time() - start) * 1000)
+            message = "大模型服务请求超时，请检查网络连通性、超时时间配置或稍后重试。"
+            LogService.record_llm_call(
+                self.model,
+                request_summary,
+                response_summary,
+                False,
+                duration,
+                error_message=message[:500],
+                base_url=self.raw_base_url,
+                request_url=effective_request_url,
+                config_source=self.config_source,
+                config_name=self.config_name,
+                request_mode=request_mode,
+                max_tokens=payload.get("max_tokens"),
+                timeout=effective_timeout,
+                api_key_summary=api_key_summary,
+            )
+            current_app.logger.warning(
+                "[LLM流式请求超时] source=%s config=%s mode=%s request_url=%s timeout=%s error=%s",
+                self.config_source,
+                self.config_name,
+                request_mode,
+                effective_request_url,
+                effective_timeout,
+                str(exc),
+            )
+            raise RuntimeError(message) from exc
+        except requests.ConnectionError as exc:
+            duration = int((time.time() - start) * 1000)
+            message = "大模型服务连接失败，请检查 Base URL、网络代理或 DNS 配置。"
+            LogService.record_llm_call(
+                self.model,
+                request_summary,
+                response_summary,
+                False,
+                duration,
+                error_message=message[:500],
+                base_url=self.raw_base_url,
+                request_url=effective_request_url,
+                config_source=self.config_source,
+                config_name=self.config_name,
+                request_mode=request_mode,
+                max_tokens=payload.get("max_tokens"),
+                timeout=effective_timeout,
+                api_key_summary=api_key_summary,
+            )
+            current_app.logger.warning(
+                "[LLM流式连接失败] source=%s config=%s mode=%s request_url=%s error=%s",
+                self.config_source,
+                self.config_name,
+                request_mode,
+                effective_request_url,
+                str(exc),
+            )
+            raise RuntimeError(message) from exc
+        except requests.HTTPError as exc:
+            duration = int((time.time() - start) * 1000)
+            message = self._build_request_error_message(exc, effective_request_url)
+            if getattr(getattr(exc, "response", None), "status_code", None) in {401, 403}:
+                self._emit_auth_failure_alert(exc, effective_request_url)
+            LogService.record_llm_call(
+                self.model,
+                request_summary,
+                response_summary or self._extract_http_error_response_preview(exc),
+                False,
+                duration,
+                error_message=message[:500],
+                base_url=self.raw_base_url,
+                request_url=effective_request_url,
+                config_source=self.config_source,
+                config_name=self.config_name,
+                request_mode=request_mode,
+                max_tokens=payload.get("max_tokens"),
+                timeout=effective_timeout,
+                api_key_summary=api_key_summary,
+            )
+            current_app.logger.warning(
+                "[LLM流式请求失败] source=%s config=%s mode=%s raw_base_url=%s request_url=%s model=%s max_tokens=%s timeout=%s error=%s",
+                self.config_source,
+                self.config_name,
+                request_mode,
+                self.raw_base_url,
+                effective_request_url,
+                self.model,
+                payload.get("max_tokens"),
+                effective_timeout,
+                message,
+            )
+            raise RuntimeError(message) from exc
+        except requests.RequestException as exc:
+            duration = int((time.time() - start) * 1000)
+            message = f"大模型服务请求失败：{exc}"
+            LogService.record_llm_call(
+                self.model,
+                request_summary,
+                response_summary,
+                False,
+                duration,
+                error_message=message[:500],
+                base_url=self.raw_base_url,
+                request_url=effective_request_url,
+                config_source=self.config_source,
+                config_name=self.config_name,
+                request_mode=request_mode,
+                max_tokens=payload.get("max_tokens"),
+                timeout=effective_timeout,
+                api_key_summary=api_key_summary,
+            )
+            current_app.logger.warning(
+                "[LLM流式请求异常] source=%s config=%s mode=%s request_url=%s error=%s",
+                self.config_source,
+                self.config_name,
+                request_mode,
+                effective_request_url,
+                str(exc),
+            )
+            raise RuntimeError(message) from exc
+
+    def build_chat_payload(
+        self,
+        messages,
+        model: str,
+        max_tokens: int,
+        temperature=None,
+        expect_json: bool = False,
+        stream: bool = False,
+    ):
+        normalized_max_tokens = normalize_max_tokens(max_tokens)
+        if normalized_max_tokens != max_tokens:
+            current_app.logger.warning(
+                "[LLM参数调整] mode=payload max_tokens=%s adjusted_to=%s limit=%s",
+                max_tokens,
+                normalized_max_tokens,
+                MAX_LLM_MAX_TOKENS,
+            )
         payload = {
             "model": model,
             "messages": messages,
-            "max_tokens": max_tokens or DEFAULT_LLM_MAX_TOKENS,
-            "stream": False,
+            "max_tokens": normalized_max_tokens or DEFAULT_LLM_MAX_TOKENS,
+            "stream": stream,
         }
         if temperature is not None:
             payload["temperature"] = temperature
@@ -301,25 +565,57 @@ class LLMClient:
             payload["response_format"] = {"type": "json_object"}
         return payload
 
-    def send_chat_completion_request(self, request_url: str, *, headers: dict, payload: dict):
+    def send_chat_completion_request(
+        self,
+        request_url: str,
+        *,
+        headers: dict,
+        payload: dict,
+        timeout: int,
+        request_mode: str = "",
+        timeout_retry_max_tokens: Optional[int] = None,
+    ):
         request_payload = dict(payload)
-        network_attempt = 0
+        connection_attempt = 0
         auth_attempt = 0
+        timeout_attempt = 0
+        timeout_retry_count = getattr(self, "timeout_retry_count", 1)
         while True:
             try:
                 resp = requests.post(
                     request_url,
                     headers=headers,
                     json=request_payload,
-                    timeout=self.timeout,
+                    timeout=timeout,
                 )
-            except (requests.Timeout, requests.ConnectionError):
-                if network_attempt < self.network_retry_count:
-                    network_attempt += 1
+            except requests.Timeout:
+                reduced_payload = self._reduce_payload_after_timeout(
+                    request_payload,
+                    request_mode=request_mode,
+                    timeout_retry_max_tokens=timeout_retry_max_tokens,
+                )
+                if reduced_payload is not None and timeout_attempt < timeout_retry_count:
+                    timeout_attempt += 1
+                    current_app.logger.warning(
+                        "[LLM超时降级] request_url=%s mode=%s attempt=%s/%s max_tokens=%s adjusted_to=%s timeout=%s",
+                        request_url,
+                        request_mode or "-",
+                        timeout_attempt,
+                        timeout_retry_count,
+                        request_payload.get("max_tokens"),
+                        reduced_payload.get("max_tokens"),
+                        timeout,
+                    )
+                    request_payload = reduced_payload
+                    continue
+                raise
+            except requests.ConnectionError:
+                if connection_attempt < self.network_retry_count:
+                    connection_attempt += 1
                     current_app.logger.warning(
                         "[LLM请求重试] request_url=%s reason=network_error attempt=%s/%s",
                         request_url,
-                        network_attempt,
+                        connection_attempt,
                         self.network_retry_count,
                     )
                     continue
@@ -362,6 +658,145 @@ class LLMClient:
                 }
             except ValueError as exc:
                 raise RuntimeError(f"模型响应不是合法 JSON，HTTP {resp.status_code}，响应摘要：{body_preview[:300]}") from exc
+
+    def send_streaming_chat_completion_request(
+        self,
+        request_url: str,
+        *,
+        headers: dict,
+        payload: dict,
+        timeout: int,
+        request_mode: str = "",
+        timeout_retry_max_tokens: Optional[int] = None,
+    ):
+        request_payload = dict(payload)
+        connection_attempt = 0
+        auth_attempt = 0
+        timeout_attempt = 0
+        timeout_retry_count = getattr(self, "timeout_retry_count", 1)
+        while True:
+            collected_parts: List[str] = []
+            non_sse_parts: List[str] = []
+            has_stream_output = False
+            try:
+                resp = requests.post(
+                    request_url,
+                    headers=headers,
+                    json=request_payload,
+                    timeout=(10, timeout),
+                    stream=True,
+                )
+                body_preview = ""
+                if resp.status_code == 400 and request_payload.get("response_format"):
+                    body_preview = (resp.text or "")[:2000]
+                    if "response_format" in body_preview.lower() or "json_object" in body_preview.lower():
+                        request_payload = dict(request_payload)
+                        request_payload.pop("response_format", None)
+                        current_app.logger.warning(
+                            "[LLM流式请求降级] 接口不支持 response_format，已自动重试。request_url=%s body_preview=%s",
+                            request_url,
+                            body_preview[:500],
+                        )
+                        continue
+
+                if resp.status_code in {401, 403} and auth_attempt < self.auth_retry_count:
+                    auth_details = self._extract_auth_error_details(resp)
+                    refreshed = self._refresh_api_key_after_auth_failure(auth_details, request_url=request_url)
+                    if refreshed:
+                        auth_attempt += 1
+                        headers = self._build_headers(self.api_key)
+                        current_app.logger.warning(
+                            "[LLM流式鉴权恢复] request_url=%s auth_attempt=%s/%s key_source=%s key=%s",
+                            request_url,
+                            auth_attempt,
+                            self.auth_retry_count,
+                            self.api_key_source,
+                            self._masked_api_key(self.api_key),
+                        )
+                        continue
+
+                resp.raise_for_status()
+                for raw_line in resp.iter_lines(decode_unicode=True):
+                    if raw_line is None:
+                        continue
+                    line = raw_line.strip()
+                    if not line:
+                        continue
+                    if not body_preview:
+                        body_preview = line[:2000]
+                    if line.startswith(":"):
+                        continue
+                    if not line.startswith("data:"):
+                        non_sse_parts.append(line)
+                        continue
+                    data_str = line[5:].strip()
+                    if not data_str:
+                        continue
+                    if data_str == "[DONE]":
+                        break
+                    try:
+                        data = json.loads(data_str)
+                    except json.JSONDecodeError:
+                        non_sse_parts.append(data_str)
+                        continue
+                    delta_text = self._extract_stream_delta_text(data)
+                    if delta_text:
+                        has_stream_output = True
+                        collected_parts.append(delta_text)
+                        yield delta_text
+
+                content = "".join(collected_parts).strip()
+                if content:
+                    return content
+
+                if non_sse_parts:
+                    fallback_text = "\n".join(non_sse_parts).strip()
+                    try:
+                        parsed = json.loads(fallback_text)
+                        content = self.parse_chat_completion_response(parsed)
+                        if content:
+                            yield content
+                            return content
+                    except (json.JSONDecodeError, RuntimeError):
+                        if fallback_text:
+                            yield fallback_text
+                            return fallback_text
+
+                raise RuntimeError("模型流式响应为空，未返回可解析内容。")
+            except requests.Timeout:
+                reduced_payload = None
+                if not has_stream_output:
+                    reduced_payload = self._reduce_payload_after_timeout(
+                        request_payload,
+                        request_mode=request_mode,
+                        timeout_retry_max_tokens=timeout_retry_max_tokens,
+                    )
+                if reduced_payload is not None and timeout_attempt < timeout_retry_count:
+                    timeout_attempt += 1
+                    current_app.logger.warning(
+                        "[LLM流式超时降级] request_url=%s mode=%s attempt=%s/%s max_tokens=%s adjusted_to=%s timeout=%s",
+                        request_url,
+                        request_mode or "-",
+                        timeout_attempt,
+                        timeout_retry_count,
+                        request_payload.get("max_tokens"),
+                        reduced_payload.get("max_tokens"),
+                        timeout,
+                    )
+                    request_payload = reduced_payload
+                    continue
+                raise
+            except requests.ConnectionError:
+                if connection_attempt < self.network_retry_count:
+                    connection_attempt += 1
+                    current_app.logger.warning(
+                        "[LLM流式请求重试] request_url=%s reason=network_error attempt=%s/%s",
+                        request_url,
+                        connection_attempt,
+                        self.network_retry_count,
+                    )
+                    continue
+                raise
 
     def parse_chat_completion_response(self, data: dict, *, status_code: Optional[int] = None) -> str:
         for candidate_data in self._iter_response_candidates(data):
@@ -943,6 +1378,47 @@ class LLMClient:
         diagnostics["body_preview"] = body_preview[:500]
         return json.dumps(diagnostics, ensure_ascii=False)
 
+    def _resolve_request_strategy(self, request_mode: str) -> Dict[str, int]:
+        profile = self.REQUEST_MODE_PROFILES.get(request_mode, {})
+        max_tokens_cap = profile.get("max_tokens_cap", MAX_LLM_MAX_TOKENS)
+        timeout_floor = profile.get("timeout_floor", self.timeout)
+        timeout_retry_max_tokens = profile.get("timeout_retry_max_tokens", min(max_tokens_cap, 3000))
+        effective_max_tokens = min(self.max_tokens, max_tokens_cap)
+        effective_timeout = max(int(self.timeout or 60), int(timeout_floor))
+        if effective_max_tokens != self.max_tokens or effective_timeout != self.timeout:
+            current_app.logger.info(
+                "[LLM模式策略] mode=%s configured_max_tokens=%s effective_max_tokens=%s configured_timeout=%s effective_timeout=%s",
+                request_mode or "-",
+                self.max_tokens,
+                effective_max_tokens,
+                self.timeout,
+                effective_timeout,
+            )
+        return {
+            "max_tokens": effective_max_tokens,
+            "timeout": effective_timeout,
+            "timeout_retry_max_tokens": timeout_retry_max_tokens,
+        }
+
+    def _reduce_payload_after_timeout(
+        self,
+        payload: Dict[str, Any],
+        *,
+        request_mode: str = "",
+        timeout_retry_max_tokens: Optional[int] = None,
+    ) -> Optional[Dict[str, Any]]:
+        current_max_tokens = normalize_max_tokens(payload.get("max_tokens"))
+        target_floor = normalize_max_tokens(timeout_retry_max_tokens or 3000)
+        reduced_max_tokens = max(target_floor, current_max_tokens // 2)
+        if reduced_max_tokens >= current_max_tokens:
+            return None
+        reduced_payload = dict(payload)
+        reduced_payload["max_tokens"] = reduced_max_tokens
+        if request_mode in {"AI初步评审", "AI评审", "AI复审"} and reduced_payload.get("response_format"):
+            # 超时场景优先保留结构化输出要求，不做 response_format 降级。
+            pass
+        return reduced_payload
+
     def _extract_http_error_response_preview(self, exc: requests.HTTPError) -> str:
         response = getattr(exc, "response", None)
         if response is None:
@@ -963,6 +1439,38 @@ class LLMClient:
             except (TypeError, ValueError):
                 return str(content)[:200]
         return str(content)[:200]
+
+    def _extract_stream_delta_text(self, data: Any) -> Optional[str]:
+        if not isinstance(data, dict):
+            return None
+        for candidate_data in self._iter_response_candidates(data):
+            if not isinstance(candidate_data, dict):
+                continue
+            choices = candidate_data.get("choices")
+            if not isinstance(choices, list) or not choices:
+                continue
+            first_choice = choices[0]
+            if not isinstance(first_choice, dict):
+                continue
+            delta = first_choice.get("delta")
+            if isinstance(delta, dict):
+                for key in ("content", "text", "output_text", "reasoning_content"):
+                    text = self._extract_text_from_content(delta.get(key))
+                    if text:
+                        return text
+            message = first_choice.get("message")
+            if isinstance(message, dict):
+                for key in ("content", "text", "output_text", "reasoning_content"):
+                    text = self._extract_text_from_content(message.get(key))
+                    if text:
+                        return text
+        return None
+
+    def _split_stream_text(self, text: str, chunk_size: int = 120) -> List[str]:
+        content = str(text or "")
+        if not content:
+            return []
+        return [content[index : index + chunk_size] for index in range(0, len(content), chunk_size)]
 
     def _validate_api_key_or_raise(self, api_key: Optional[str] = None) -> None:
         key = api_key if api_key is not None else self.api_key
@@ -1121,6 +1629,14 @@ class LLMClient:
                 f" 上游返回：{error_message or 'model_not_found'}。"
                 " 请在“大模型配置”中将模型编码改为百炼兼容接口支持的模型，例如 qwen3.6-plus。"
             )
+        if error_code == "invalid_parameter_error":
+            if "max_tokens" in error_message.lower():
+                return (
+                    f"请求参数无效：max_tokens 超出允许范围。"
+                    f" 当前请求值={self.max_tokens}，兼容接口上限={MAX_LLM_MAX_TOKENS}。"
+                    " 请降低配置中的 max_tokens 后重试。"
+                )
+            return f"请求参数无效：{error_message or 'invalid_parameter_error'}"
         if status_code in {401, 403}:
             return (
                 "大模型服务鉴权失败："

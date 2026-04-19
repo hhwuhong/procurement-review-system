@@ -240,7 +240,13 @@
                   <li><a class="dropdown-item" href="{{ url_for('projects.workflow_logs', project_id=project.id) }}">流程日志</a></li>
                   {% if can_manage_projects and project.current_status in ['pending_review', 'ai_pre_review_failed'] %}
                   <li>
-                    <form method="post" action="{{ url_for('projects.run_ai_pre_review', project_id=project.id) }}">
+                    <form
+                      method="post"
+                      action="{{ url_for('projects.run_ai_pre_review', project_id=project.id) }}"
+                      data-ai-stream-form="pre-review"
+                      data-ai-stream-action="{{ url_for('projects.run_ai_pre_review_stream', project_id=project.id) }}"
+                      data-ai-stream-title="AI 初步评审中"
+                    >
                       <button type="submit" class="dropdown-item">执行 AI 初审</button>
                     </form>
                   </li>

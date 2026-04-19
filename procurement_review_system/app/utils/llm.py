@@ -8,6 +8,7 @@ DEFAULT_LLM_BASE_URL = "https://dashscope.aliyuncs.com/compatible-mode/v1"
 DEFAULT_LLM_CHAT_COMPLETIONS_PATH = "/chat/completions"
 DEFAULT_LLM_MODEL = "qwen3.6-plus"
 DEFAULT_LLM_MAX_TOKENS = 1000
+MAX_LLM_MAX_TOKENS = 65536
 
 MODEL_NAME_ALIASES = {
     "qwen3.6": "qwen3.6-plus",
@@ -55,6 +56,20 @@ def normalize_model_name(model_name: str) -> str:
         return ""
     alias_key = normalized.casefold().replace("_", "-")
     return MODEL_NAME_ALIASES.get(alias_key, normalized)
+
+
+def normalize_max_tokens(max_tokens: int | None, *, default: int = DEFAULT_LLM_MAX_TOKENS) -> int:
+    """将 max_tokens 规范到兼容接口允许的区间内。"""
+
+    try:
+        value = int(max_tokens)
+    except (TypeError, ValueError):
+        value = int(default)
+    if value < 1:
+        return 1
+    if value > MAX_LLM_MAX_TOKENS:
+        return MAX_LLM_MAX_TOKENS
+    return value
 
 
 def validate_api_key_format(api_key: str) -> dict:

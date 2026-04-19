@@ -11,7 +11,9 @@ from app.utils.llm import (
     DEFAULT_LLM_BASE_URL,
     DEFAULT_LLM_MAX_TOKENS,
     DEFAULT_LLM_MODEL,
+    MAX_LLM_MAX_TOKENS,
     normalize_model_name,
+    normalize_max_tokens,
     resolve_chat_completions_url,
     validate_api_key_format,
 )
@@ -128,7 +130,7 @@ class LLMConfigService:
                 "api_key_source": "database",
                 "model": normalize_model_name(active.model or DEFAULT_LLM_MODEL),
                 "timeout": active.timeout or 60,
-                "max_tokens": active.max_tokens or DEFAULT_LLM_MAX_TOKENS,
+                "max_tokens": normalize_max_tokens(active.max_tokens or DEFAULT_LLM_MAX_TOKENS),
                 "temperature": active.temperature if active.temperature is not None else 0.2,
             }
         raise RuntimeError("当前未配置启用中的大模型配置，请先在页面中录入并启用数据库配置。")
@@ -176,6 +178,9 @@ class LLMConfigService:
                 raise ValueError("max_tokens 必须为正整数。") from exc
             if max_tokens <= 0:
                 raise ValueError("max_tokens 必须为正整数。")
+            if max_tokens > MAX_LLM_MAX_TOKENS:
+                raise ValueError(f"max_tokens 不能超过 {MAX_LLM_MAX_TOKENS}。")
+        max_tokens = normalize_max_tokens(max_tokens)
 
         temperature = 0.2
         if temperature_raw:

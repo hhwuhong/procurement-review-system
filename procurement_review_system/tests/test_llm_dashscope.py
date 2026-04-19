@@ -2,6 +2,7 @@ import unittest
 from unittest import mock
 
 from flask import Flask
+import requests
 from requests import HTTPError
 
 from app.services.llm_client import LLMClient
@@ -9,7 +10,9 @@ from app.services.llm_config_service import LLMConfigService
 from app.utils.crypto import decrypt_text, encrypt_text
 from app.utils.llm import (
     DEFAULT_LLM_MODEL,
+    MAX_LLM_MAX_TOKENS,
     normalize_model_name,
+    normalize_max_tokens,
     resolve_chat_completions_url,
     validate_api_key_format,
 )
@@ -31,6 +34,11 @@ class FakeResponse:
         if isinstance(self._json_data, Exception):
             raise self._json_data
         return self._json_data
+
+    def iter_lines(self, decode_unicode=False):
+        text = self.text if isinstance(self.text, str) else str(self.text)
+        for line in text.splitlines():
+            yield line if decode_unicode else line.encode("utf-8")
 
 
 class DashScopeLLMConfigTests(unittest.TestCase):
@@ -67,6 +75,11 @@ class DashScopeLLMConfigTests(unittest.TestCase):
         self.assertEqual(normalize_model_name("qwen3.6"), "qwen3.6-plus")
         self.assertEqual(normalize_model_name("qwen-plus"), "qwen-plus")
 
+    def test_normalize_max_tokens_clamps_to_supported_range(self):
+        self.assertEqual(normalize_max_tokens(100000), MAX_LLM_MAX_TOKENS)
+        self.assertEqual(normalize_max_tokens(0), 1)
+        self.assertEqual(normalize_max_tokens(2048), 2048)
+
 
 class FakeConfig:
     def __init__(self, name, api_key):
@@ -82,6 +95,7 @@ class DashScopeLLMClientTests(unittest.TestCase):
         self.client.timeout = 30
         self.client.auth_retry_count = 1
         self.client.network_retry_count = 1
+        self.client.timeout_retry_count = 1
         self.app = Flask(__name__)
         self.app.config["TESTING"] = True
         self.app.config["SECRET_KEY"] = "unit-test-secret"
@@ -109,6 +123,24 @@ class DashScopeLLMClientTests(unittest.TestCase):
         self.assertFalse(payload["stream"])
         self.assertEqual(payload["response_format"], {"type": "json_object"})
 
+    def test_build_chat_payload_clamps_oversized_max_tokens(self):
+        payload = self.client.build_chat_payload(
+            [{"role": "user", "content": "你好"}],
+            DEFAULT_LLM_MODEL,
+            100000,
+            temperature=0.2,
+            expect_json=False,
+        )
+        self.assertEqual(payload["max_tokens"], MAX_LLM_MAX_TOKENS)
+
+    def test_resolve_request_strategy_applies_ai_pre_review_limits(self):
+        self.client.max_tokens = MAX_LLM_MAX_TOKENS
+        self.client.timeout = 60
+        strategy = self.client._resolve_request_strategy("AI初步评审")
+        self.assertEqual(strategy["max_tokens"], 3200)
+        self.assertEqual(strategy["timeout"], 180)
+        self.assertEqual(strategy["timeout_retry_max_tokens"], 1600)
+
     def test_runtime_config_preserves_raw_base_url_and_resolves_request_url(self):
         active = mock.Mock()
         active.name = "原始地址配置"
@@ -117,7 +149,7 @@ class DashScopeLLMClientTests(unittest.TestCase):
         active.api_key = "sk-db-key-1234567890"
         active.model = "Qwen3.6"
         active.timeout = 60
-        active.max_tokens = 1000
+        active.max_tokens = 100000
         active.temperature = 0.2
         with mock.patch("app.services.llm_config_service.LLMConfigService.get_active_config", return_value=active):
             runtime = LLMConfigService.get_runtime_config()
@@ -125,6 +157,7 @@ class DashScopeLLMClientTests(unittest.TestCase):
         self.assertEqual(runtime["base_url"], "https://dashscope.aliyuncs.com/compatible-mode/v1")
         self.assertEqual(runtime["request_url"], "https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions")
         self.assertEqual(runtime["model"], "qwen3.6-plus")
+        self.assertEqual(runtime["max_tokens"], MAX_LLM_MAX_TOKENS)
 
     def test_parse_chat_completion_response_uses_reasoning_fallback(self):
         response = {
@@ -168,6 +201,9 @@ class DashScopeLLMClientTests(unittest.TestCase):
                     "stream": False,
                     "response_format": {"type": "json_object"},
                 },
+                timeout=30,
+                request_mode="AI初步评审",
+                timeout_retry_max_tokens=3000,
             )
 
         self.assertEqual(result["status_code"], 200)
@@ -175,6 +211,69 @@ class DashScopeLLMClientTests(unittest.TestCase):
         self.assertEqual(len(calls), 2)
         self.assertIn("response_format", calls[0]["json"])
         self.assertNotIn("response_format", calls[1]["json"])
+
+    def test_send_chat_completion_request_retries_with_reduced_max_tokens_after_timeout(self):
+        calls = []
+
+        def fake_post(_url, headers=None, json=None, timeout=None):
+            calls.append({"headers": headers, "json": dict(json), "timeout": timeout})
+            if len(calls) == 1:
+                raise requests.Timeout("read timeout")
+            return FakeResponse(
+                status_code=200,
+                text='{"choices":[{"message":{"content":"{\\"summary\\":\\"ok\\"}"}}]}',
+                json_data={"choices": [{"message": {"content": '{"summary":"ok"}'}}]},
+            )
+
+        with mock.patch("app.services.llm_client.requests.post", side_effect=fake_post):
+            result = self.client.send_chat_completion_request(
+                "https://example.com/raw/chat/completions",
+                headers=self.client._build_headers(),
+                payload={
+                    "model": DEFAULT_LLM_MODEL,
+                    "messages": [{"role": "user", "content": "你好"}],
+                    "max_tokens": 6000,
+                    "stream": False,
+                    "response_format": {"type": "json_object"},
+                },
+                timeout=120,
+                request_mode="AI初步评审",
+                timeout_retry_max_tokens=3000,
+            )
+
+        self.assertEqual(result["status_code"], 200)
+        self.assertEqual(len(calls), 2)
+        self.assertEqual(calls[0]["json"]["max_tokens"], 6000)
+        self.assertEqual(calls[1]["json"]["max_tokens"], 3000)
+
+    def test_send_streaming_chat_completion_request_returns_combined_delta_text(self):
+        response = FakeResponse(
+            status_code=200,
+            text=(
+                'data: {"choices":[{"delta":{"content":"{\\"summary\\":\\""}}]}\n\n'
+                'data: {"choices":[{"delta":{"content":"ok\\"}"}}]}\n\n'
+                "data: [DONE]\n\n"
+            ),
+        )
+
+        with mock.patch("app.services.llm_client.requests.post", return_value=response):
+            generator = self.client.send_streaming_chat_completion_request(
+                "https://example.com/raw/chat/completions",
+                headers=self.client._build_headers(),
+                payload={
+                    "model": DEFAULT_LLM_MODEL,
+                    "messages": [{"role": "user", "content": "你好"}],
+                    "max_tokens": 1200,
+                    "stream": True,
+                    "response_format": {"type": "json_object"},
+                },
+                timeout=30,
+                request_mode="AI初步评审",
+                timeout_retry_max_tokens=1600,
+            )
+            chunks = list(generator)
+
+        self.assertEqual("".join(chunks), '{"summary":"ok"}')
 
     def test_build_request_error_message_for_auth_failure(self):
         response = FakeResponse(
@@ -213,6 +312,29 @@ class DashScopeLLMClientTests(unittest.TestCase):
         )
         self.assertIn("当前模型不可用", message)
         self.assertIn("qwen3.6-plus", message)
+
+    def test_build_request_error_message_for_invalid_max_tokens(self):
+        self.client.max_tokens = MAX_LLM_MAX_TOKENS
+        response = FakeResponse(
+            status_code=400,
+            text='{"error":{"message":"<400> InternalError.Algo.InvalidParameter: Range of max_tokens should be [1, 65536]","type":"invalid_request_error","param":null,"code":"invalid_parameter_error"}}',
+            json_data={
+                "error": {
+                    "code": "invalid_parameter_error",
+                    "message": "<400> InternalError.Algo.InvalidParameter: Range of max_tokens should be [1, 65536]",
+                    "type": "invalid_request_error",
+                    "param": None,
+                }
+            },
+        )
+        error = HTTPError("400")
+        error.response = response
+        message = self.client._build_request_error_message(
+            error,
+            "https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions",
+        )
+        self.assertIn("max_tokens", message)
+        self.assertIn(str(MAX_LLM_MAX_TOKENS), message)
 
     def test_refresh_api_key_after_auth_failure_uses_backup_key(self):
         auth_details = {

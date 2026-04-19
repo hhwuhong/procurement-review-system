@@ -17,11 +17,12 @@
 1. summary 用于给采购管理员和专业评审员提供预审摘要。
 2. overall_risk_level 仅允许：高、中、低。
 3. ai_suggestion 用于提示下一步人工重点关注方向。
-4. finance_pre_reviews / legal_pre_reviews / audit_pre_reviews 必须分别输出对应维度的预审建议。
-5. 每条预审建议尽量返回可高亮的原文片段，并尽可能返回定位信息。
-6. compliance_reviews 必须覆盖所有合规点，不能漏项。
-7. 不得编造法规条文，依据不足时写“依据不足，建议人工确认”。
-8. 输出必须为中文、合法 JSON。
+4. finance_pre_reviews / legal_pre_reviews / audit_pre_reviews 必须分别输出对应维度最需要人工优先关注的 1-3 条预审建议。
+5. 每条预审建议尽量返回可高亮的原文片段，但不要输出 start_offset、end_offset、paragraph_index、page_no、highlight_color。
+6. compliance_reviews 只返回存在问题、存疑或明确命中的合规点；未返回的合规点由系统自动补齐。
+7. 所有长文本字段尽量控制在 120 字以内，避免冗长重复。
+8. 不得编造法规条文，依据不足时写“依据不足，建议人工确认”。
+9. 输出必须为中文、合法 JSON。
 
 请返回：
 {{
@@ -41,12 +42,7 @@
       "suggestion": "补充付款节点、退还方式和违约责任描述",
       "required_fix": true,
       "confidence": 0.86,
-      "start_offset": 120,
-      "end_offset": 165,
-      "paragraph_index": 5,
-      "page_no": 2,
-      "anchor_text": "付款条件",
-      "highlight_color": "#f59e0b"
+      "anchor_text": "付款条件"
     }}
   ],
   "legal_pre_reviews": [],
