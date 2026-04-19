@@ -4,7 +4,7 @@
 
 - 提供方：`阿里云 DashScope Compatible`
 - 模型：`Qwen3.6`
-- 接口地址示例：`https://coding.dashscope.aliyuncs.com/v1/chat/completions`
+- 接口地址示例：`https://dashscope.aliyuncs.com/compatible-mode/v1`
 - 认证方式：`Authorization: Bearer <DASHSCOPE_API_KEY>`
 
 ## 2. 页面配置
@@ -33,11 +33,14 @@
 - 配置名称：`DashScope-Qwen3.6`
 - 提供方名称：`阿里云 DashScope Compatible`
 - 模型编码：`Qwen3.6`
-- Base URL：`https://coding.dashscope.aliyuncs.com/v1`
+- Base URL：`https://dashscope.aliyuncs.com/compatible-mode/v1`
 - API Key：阿里云 DashScope Key
 - Max Tokens：按业务场景调整，默认 `1000`
 
-系统会直接使用页面中保存的原始接口地址发起请求，不做协议补全、路径拼接或地址规范化；请由管理员自行确保地址可访问。
+系统会保留页面中保存的原始 Base URL，并按以下规则生成实际请求地址：
+
+- 若填写的是 `.../compatible-mode/v1` 或 `.../v1`，系统会自动补齐为 `/chat/completions`
+- 若填写的已经是完整 endpoint，例如 `.../chat/completions`，系统会直接使用该地址
 
 系统会自动：
 
@@ -56,7 +59,7 @@
 
 ## 5. 生产环境上线检查项
 
-1. 确认生产环境网络可访问 `coding.dashscope.aliyuncs.com`
+1. 确认生产环境网络可访问 `dashscope.aliyuncs.com`
 2. 确认 API Key 仅通过后台页面录入，不写入版本库或配置文件
 3. 确认代理、防火墙和 DNS 不拦截 HTTPS 请求
 4. 确认 `timeout`、`max_tokens` 满足业务场景

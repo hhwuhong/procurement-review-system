@@ -8,7 +8,12 @@ from flask import current_app
 
 from app.services.llm_config_service import LLMConfigService
 from app.services.log_service import LogService
-from app.utils.llm import DEFAULT_LLM_MAX_TOKENS, DEFAULT_LLM_MODEL, validate_api_key_format
+from app.utils.llm import (
+    DEFAULT_LLM_MAX_TOKENS,
+    DEFAULT_LLM_MODEL,
+    resolve_chat_completions_url,
+    validate_api_key_format,
+)
 
 
 class LLMClient:
@@ -1092,7 +1097,9 @@ class LLMClient:
         return f"{value[:3]}****{value[-4:]}"
 
     def _get_request_url_or_raise(self) -> str:
-        request_url = (self.request_url or self.base_url or self.raw_base_url or "").strip()
+        request_url = resolve_chat_completions_url(
+            (self.request_url or self.base_url or self.raw_base_url or "").strip()
+        )
         if not request_url:
             raise RuntimeError("当前未配置可用接口地址，请联系系统管理员在页面中填写原始接口地址。")
         self.base_url = request_url

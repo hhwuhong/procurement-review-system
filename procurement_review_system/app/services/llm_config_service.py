@@ -11,6 +11,7 @@ from app.utils.llm import (
     DEFAULT_LLM_BASE_URL,
     DEFAULT_LLM_MAX_TOKENS,
     DEFAULT_LLM_MODEL,
+    resolve_chat_completions_url,
     validate_api_key_format,
 )
 
@@ -114,13 +115,14 @@ class LLMConfigService:
             current_app.logger.warning("读取数据库大模型配置失败。", exc_info=True)
 
         if active:
+            raw_base_url = (active.base_url or "").strip()
             return {
                 "source": "database",
                 "name": active.name,
                 "provider_name": active.provider_name or LLMConfigService.DEFAULT_PROVIDER,
-                "raw_base_url": active.base_url or "",
-                "base_url": active.base_url or "",
-                "request_url": active.base_url or "",
+                "raw_base_url": raw_base_url,
+                "base_url": raw_base_url,
+                "request_url": resolve_chat_completions_url(raw_base_url),
                 "api_key": active.api_key or "",
                 "api_key_source": "database",
                 "model": active.model or DEFAULT_LLM_MODEL,

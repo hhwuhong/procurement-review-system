@@ -124,7 +124,7 @@ def llm_config_create():
         try:
             _ensure_secure_key_submission()
             config = LLMConfigService.create_config(request.form, session["user_id"])
-            flash(f"大模型配置创建成功。请求将直接使用你填写的原始接口地址：{config.base_url}", "success")
+            flash(f"大模型配置创建成功。当前保存的 Base URL 为：{config.base_url}", "success")
             return redirect(url_for("admin.llm_config_detail", config_id=config.id))
         except Exception as exc:  # noqa: BLE001
             flash(str(exc), "danger")
@@ -164,7 +164,7 @@ def llm_config_edit(config_id):
         try:
             _ensure_secure_key_submission()
             updated_config = LLMConfigService.update_config(config_id, request.form, session["user_id"])
-            flash(f"大模型配置更新成功。请求将直接使用你填写的原始接口地址：{updated_config.base_url}", "success")
+            flash(f"大模型配置更新成功。当前保存的 Base URL 为：{updated_config.base_url}", "success")
             return redirect(url_for("admin.llm_configs"))
         except Exception as exc:  # noqa: BLE001
             flash(str(exc), "danger")

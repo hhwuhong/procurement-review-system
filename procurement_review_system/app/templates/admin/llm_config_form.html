@@ -22,7 +22,7 @@
         <label class="form-label">接口地址（Base URL）</label>
         <input type="text" name="base_url" class="form-control" value="{{ request.form.get('base_url', config_item.base_url if config_item else default_base_url) }}" placeholder="{{ default_base_url }}" required>
         <div class="form-text">
-          当前默认接口为 `{{ default_base_url }}`。系统会直接使用你填写的原始接口地址发起请求，不做协议补全、路径拼接或地址规范化。
+          推荐填写 OpenAI 兼容模式的 Base URL，例如 `{{ default_base_url }}`。如果你填写的是 `.../v1` 或 `.../compatible-mode/v1` 这类 SDK 风格地址，系统会自动补齐为 `/chat/completions`；如果你已经填写了完整 endpoint，则会直接使用该地址。
         </div>
       </div>
       <div class="col-md-2">
@@ -57,7 +57,7 @@
         <div class="form-text">启用当前配置时，其他配置会自动停用。</div>
       </div>
       <div class="col-md-4">
-        <div class="form-text mt-4 pt-2">系统将按 DashScope 兼容 Chat Completions 请求体发送：`model + messages + max_tokens + stream(false)`，并在兼容时附带 `temperature`。</div>
+        <div class="form-text mt-4 pt-2">中国内地常用地址为 `https://dashscope.aliyuncs.com/compatible-mode/v1`；如使用国际站或其他兼容网关，请按实际可访问地址填写。系统将按 Chat Completions 协议发送 `model + messages + max_tokens + stream(false)`，并在兼容时附带 `temperature`。</div>
       </div>
 
       <div class="col-12">

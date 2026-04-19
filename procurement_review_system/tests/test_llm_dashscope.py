@@ -7,7 +7,7 @@ from requests import HTTPError
 from app.services.llm_client import LLMClient
 from app.services.llm_config_service import LLMConfigService
 from app.utils.crypto import decrypt_text, encrypt_text
-from app.utils.llm import DEFAULT_LLM_MODEL, validate_api_key_format
+from app.utils.llm import DEFAULT_LLM_MODEL, resolve_chat_completions_url, validate_api_key_format
 
 
 class FakeResponse:
@@ -40,6 +40,22 @@ class DashScopeLLMConfigTests(unittest.TestCase):
             encrypted = encrypt_text("sk-test-key-1234567890")
             self.assertNotEqual(encrypted, "sk-test-key-1234567890")
             self.assertEqual(decrypt_text(encrypted), "sk-test-key-1234567890")
+
+    def test_resolve_chat_completions_url_appends_endpoint_for_base_url(self):
+        self.assertEqual(
+            resolve_chat_completions_url("https://dashscope.aliyuncs.com/compatible-mode/v1"),
+            "https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions",
+        )
+        self.assertEqual(
+            resolve_chat_completions_url("https://api.openai.com/v1"),
+            "https://api.openai.com/v1/chat/completions",
+        )
+
+    def test_resolve_chat_completions_url_keeps_full_endpoint_unchanged(self):
+        self.assertEqual(
+            resolve_chat_completions_url("https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions"),
+            "https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions",
+        )
 
 
 class FakeConfig:
@@ -83,11 +99,11 @@ class DashScopeLLMClientTests(unittest.TestCase):
         self.assertFalse(payload["stream"])
         self.assertEqual(payload["response_format"], {"type": "json_object"})
 
-    def test_runtime_config_uses_raw_base_url_without_normalization(self):
+    def test_runtime_config_preserves_raw_base_url_and_resolves_request_url(self):
         active = mock.Mock()
         active.name = "原始地址配置"
         active.provider_name = "阿里云 DashScope Compatible"
-        active.base_url = "https://example.com/custom/raw/path"
+        active.base_url = "https://dashscope.aliyuncs.com/compatible-mode/v1"
         active.api_key = "sk-db-key-1234567890"
         active.model = "Qwen3.6"
         active.timeout = 60
@@ -95,8 +111,9 @@ class DashScopeLLMClientTests(unittest.TestCase):
         active.temperature = 0.2
         with mock.patch("app.services.llm_config_service.LLMConfigService.get_active_config", return_value=active):
             runtime = LLMConfigService.get_runtime_config()
-        self.assertEqual(runtime["base_url"], "https://example.com/custom/raw/path")
-        self.assertEqual(runtime["request_url"], "https://example.com/custom/raw/path")
+        self.assertEqual(runtime["raw_base_url"], "https://dashscope.aliyuncs.com/compatible-mode/v1")
+        self.assertEqual(runtime["base_url"], "https://dashscope.aliyuncs.com/compatible-mode/v1")
+        self.assertEqual(runtime["request_url"], "https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions")
 
     def test_parse_chat_completion_response_uses_reasoning_fallback(self):
         response = {
