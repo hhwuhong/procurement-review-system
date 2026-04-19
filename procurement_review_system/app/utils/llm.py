@@ -6,8 +6,17 @@ from urllib.parse import urlparse, urlunparse
 
 DEFAULT_LLM_BASE_URL = "https://dashscope.aliyuncs.com/compatible-mode/v1"
 DEFAULT_LLM_CHAT_COMPLETIONS_PATH = "/chat/completions"
-DEFAULT_LLM_MODEL = "Qwen3.6"
+DEFAULT_LLM_MODEL = "qwen3.6-plus"
 DEFAULT_LLM_MAX_TOKENS = 1000
+
+MODEL_NAME_ALIASES = {
+    "qwen3.6": "qwen3.6-plus",
+    "qwen-3.6": "qwen3.6-plus",
+    "qwen 3.6": "qwen3.6-plus",
+    "qwen3.5": "qwen3.5-plus",
+    "qwen-3.5": "qwen3.5-plus",
+    "qwen 3.5": "qwen3.5-plus",
+}
 
 
 def resolve_chat_completions_url(base_url: str) -> str:
@@ -36,6 +45,16 @@ def resolve_chat_completions_url(base_url: str) -> str:
         return urlunparse(parsed._replace(path=new_path))
 
     return normalized.rstrip("/")
+
+
+def normalize_model_name(model_name: str) -> str:
+    """将管理员填写的模型名规范为兼容接口可识别的 model id。"""
+
+    normalized = (model_name or "").strip()
+    if not normalized:
+        return ""
+    alias_key = normalized.casefold().replace("_", "-")
+    return MODEL_NAME_ALIASES.get(alias_key, normalized)
 
 
 def validate_api_key_format(api_key: str) -> dict:

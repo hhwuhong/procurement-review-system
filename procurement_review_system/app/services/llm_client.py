@@ -1040,6 +1040,7 @@ class LLMClient:
             "code": "",
             "message": "",
             "type": "",
+            "param": "",
             "body_preview": "",
         }
         if response is None:
@@ -1055,6 +1056,7 @@ class LLMClient:
                 details["code"] = str(error.get("code", "") or "")
                 details["message"] = str(error.get("message", "") or "")
                 details["type"] = str(error.get("type", "") or "")
+                details["param"] = str(error.get("param", "") or "")
         return details
 
     def _classify_auth_failure(self, auth_details: Dict[str, Any]) -> str:
@@ -1109,14 +1111,23 @@ class LLMClient:
     def _build_request_error_message(self, exc: requests.HTTPError, effective_request_url: str) -> str:
         response = getattr(exc, "response", None)
         status_code = getattr(response, "status_code", None)
+        error_details = self._extract_auth_error_details(response)
+        error_code = str(error_details.get("code", "")).strip().lower()
+        error_message = str(error_details.get("message", "")).strip()
+
+        if error_code == "model_not_found":
+            return (
+                f"当前模型不可用：{self.model}。"
+                f" 上游返回：{error_message or 'model_not_found'}。"
+                " 请在“大模型配置”中将模型编码改为百炼兼容接口支持的模型，例如 qwen3.6-plus。"
+            )
         if status_code in {401, 403}:
-            auth_details = self._extract_auth_error_details(response)
             return (
                 "大模型服务鉴权失败："
-                f"{self._classify_auth_failure(auth_details)}。"
+                f"{self._classify_auth_failure(error_details)}。"
                 f" key_source={self.api_key_source}"
                 f" key={self._masked_api_key(self.api_key)}"
-                f" auth_code={auth_details.get('code') or '-'}"
+                f" auth_code={error_details.get('code') or '-'}"
             )
         if status_code == 404:
             return f"大模型接口地址无效或目标服务不存在：{effective_request_url}"

@@ -64,9 +64,9 @@
 ### 2.6 DashScope 大模型配置
 
 - 系统默认大模型提供方已切换为 `阿里云 DashScope Compatible`
-- 默认模型为 `Qwen3.6`
-- 默认 Base URL 为 `https://coding.dashscope.aliyuncs.com/v1/chat/completions`
-- 请求时直接使用页面填写并保存的原始接口地址
+- 默认模型为 `qwen3.6-plus`
+- 默认 Base URL 为 `https://dashscope.aliyuncs.com/compatible-mode/v1`
+- 请求时会保留页面填写的原始 Base URL，并自动解析为实际的 Chat Completions endpoint
 - API Key 不再从 `config.ini` 或环境变量读取，统一由页面输入后加密存库
 - 历史明文 Key 会在启动时自动迁移为加密存储
 - 鉴权恢复会重新读取数据库中的最新启用配置，并按数据库配置顺序尝试切换可用 Key

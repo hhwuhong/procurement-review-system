@@ -4,7 +4,7 @@
 
 本次针对 DashScope 兼容接入完成以下验证：
 
-- 默认模型与默认 Base URL 是否已切换为 DashScope + `Qwen3.6`
+- 默认模型与默认 Base URL 是否已切换为 DashScope + `qwen3.6-plus`
 - AI 请求是否直接使用页面保存的原始接口地址
 - API Key 是否通过页面录入后加密存储到数据库
 - 请求头是否使用 `Authorization: Bearer <API_KEY>`
@@ -57,7 +57,7 @@ python3 -m py_compile app/utils/llm.py app/services/llm_client.py app/services/l
 
 说明：
 
-- 当前仓库内数据库启用配置已更新为 `https://coding.dashscope.aliyuncs.com/v1 + Qwen3.6`
+- 当前仓库内数据库启用配置示例为 `https://dashscope.aliyuncs.com/compatible-mode/v1 + qwen3.6-plus`
 - 是否能完成真实文本生成/对话，仍取决于实际 API Key、网络和 DashScope 账号权限
 
 ## 5. 生产环境验证结论

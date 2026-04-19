@@ -15,7 +15,7 @@
       <div class="col-md-4">
         <label class="form-label">模型编码</label>
         <input type="text" name="model" class="form-control" value="{{ request.form.get('model', config_item.model if config_item else default_model) }}" required>
-        <div class="form-text">当前接口采用 DashScope 兼容 Chat Completions 格式，默认模型为 `{{ default_model }}`。</div>
+        <div class="form-text">当前接口采用 DashScope 兼容 Chat Completions 格式，默认模型为 `{{ default_model }}`。若填写旧写法如 `Qwen3.6`，系统会自动规范为兼容接口可识别的模型编码。</div>
       </div>
 
       <div class="col-md-8">

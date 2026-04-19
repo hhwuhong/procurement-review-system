@@ -11,6 +11,7 @@ from app.utils.llm import (
     DEFAULT_LLM_BASE_URL,
     DEFAULT_LLM_MAX_TOKENS,
     DEFAULT_LLM_MODEL,
+    normalize_model_name,
     resolve_chat_completions_url,
     validate_api_key_format,
 )
@@ -125,7 +126,7 @@ class LLMConfigService:
                 "request_url": resolve_chat_completions_url(raw_base_url),
                 "api_key": active.api_key or "",
                 "api_key_source": "database",
-                "model": active.model or DEFAULT_LLM_MODEL,
+                "model": normalize_model_name(active.model or DEFAULT_LLM_MODEL),
                 "timeout": active.timeout or 60,
                 "max_tokens": active.max_tokens or DEFAULT_LLM_MAX_TOKENS,
                 "temperature": active.temperature if active.temperature is not None else 0.2,
@@ -138,7 +139,7 @@ class LLMConfigService:
         provider_name = (data.get("provider_name") or LLMConfigService.DEFAULT_PROVIDER).strip() or LLMConfigService.DEFAULT_PROVIDER
         base_url = (data.get("base_url") or DEFAULT_LLM_BASE_URL).strip()
         api_key = (data.get("api_key") or "").strip()
-        model = (data.get("model") or DEFAULT_LLM_MODEL).strip()
+        model = normalize_model_name((data.get("model") or DEFAULT_LLM_MODEL).strip())
         remarks = (data.get("remarks") or "").strip()
         enabled = str(data.get("enabled", "")).lower() in {"1", "true", "on", "yes"}
 

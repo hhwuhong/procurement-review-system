@@ -7,7 +7,12 @@ from requests import HTTPError
 from app.services.llm_client import LLMClient
 from app.services.llm_config_service import LLMConfigService
 from app.utils.crypto import decrypt_text, encrypt_text
-from app.utils.llm import DEFAULT_LLM_MODEL, resolve_chat_completions_url, validate_api_key_format
+from app.utils.llm import (
+    DEFAULT_LLM_MODEL,
+    normalize_model_name,
+    resolve_chat_completions_url,
+    validate_api_key_format,
+)
 
 
 class FakeResponse:
@@ -56,6 +61,11 @@ class DashScopeLLMConfigTests(unittest.TestCase):
             resolve_chat_completions_url("https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions"),
             "https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions",
         )
+
+    def test_normalize_model_name_maps_legacy_qwen_label(self):
+        self.assertEqual(normalize_model_name("Qwen3.6"), "qwen3.6-plus")
+        self.assertEqual(normalize_model_name("qwen3.6"), "qwen3.6-plus")
+        self.assertEqual(normalize_model_name("qwen-plus"), "qwen-plus")
 
 
 class FakeConfig:
@@ -114,6 +124,7 @@ class DashScopeLLMClientTests(unittest.TestCase):
         self.assertEqual(runtime["raw_base_url"], "https://dashscope.aliyuncs.com/compatible-mode/v1")
         self.assertEqual(runtime["base_url"], "https://dashscope.aliyuncs.com/compatible-mode/v1")
         self.assertEqual(runtime["request_url"], "https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions")
+        self.assertEqual(runtime["model"], "qwen3.6-plus")
 
     def test_parse_chat_completion_response_uses_reasoning_fallback(self):
         response = {
@@ -179,6 +190,29 @@ class DashScopeLLMClientTests(unittest.TestCase):
         )
         self.assertIn("鉴权失败", message)
         self.assertIn("已过期", message)
+
+    def test_build_request_error_message_for_model_not_found(self):
+        self.client.model = "Qwen3.6"
+        response = FakeResponse(
+            status_code=404,
+            text='{"error":{"message":"The model `Qwen3.6` does not exist or you do not have access to it.","type":"invalid_request_error","param":null,"code":"model_not_found"}}',
+            json_data={
+                "error": {
+                    "code": "model_not_found",
+                    "message": "The model `Qwen3.6` does not exist or you do not have access to it.",
+                    "type": "invalid_request_error",
+                    "param": None,
+                }
+            },
+        )
+        error = HTTPError("404")
+        error.response = response
+        message = self.client._build_request_error_message(
+            error,
+            "https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions",
+        )
+        self.assertIn("当前模型不可用", message)
+        self.assertIn("qwen3.6-plus", message)
 
     def test_refresh_api_key_after_auth_failure_uses_backup_key(self):
         auth_details = {

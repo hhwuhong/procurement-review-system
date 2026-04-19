@@ -3,7 +3,7 @@
 ## 1. 目标配置
 
 - 提供方：`阿里云 DashScope Compatible`
-- 模型：`Qwen3.6`
+- 模型：`qwen3.6-plus`
 - 接口地址示例：`https://dashscope.aliyuncs.com/compatible-mode/v1`
 - 认证方式：`Authorization: Bearer <DASHSCOPE_API_KEY>`
 
@@ -14,7 +14,7 @@
 请在管理员页面的“大模型配置”中填写以下内容：
 
 - 接口地址：按实际服务端要求填写原始可访问地址
-- 模型：`Qwen3.6`
+- 模型：`qwen3.6-plus`
 - API Key：有效的 DashScope Key
 - 超时时间：如 `60`
 - Max Tokens：如 `1000`
@@ -30,9 +30,9 @@
 
 进入“系统管理 -> 大模型配置”后，建议填写：
 
-- 配置名称：`DashScope-Qwen3.6`
+- 配置名称：`DashScope-qwen3.6-plus`
 - 提供方名称：`阿里云 DashScope Compatible`
-- 模型编码：`Qwen3.6`
+- 模型编码：`qwen3.6-plus`
 - Base URL：`https://dashscope.aliyuncs.com/compatible-mode/v1`
 - API Key：阿里云 DashScope Key
 - Max Tokens：按业务场景调整，默认 `1000`
