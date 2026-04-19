@@ -8,8 +8,170 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   });
 
+  initSidebarCollapse();
+  initProjectListSelection();
+  initProjectListFilters();
+  initProjectToolbarTools();
+  initConfirmActions();
   initAnnotationViewer();
 });
+
+function initSidebarCollapse() {
+  const appShell = document.querySelector(".app-shell");
+  const toggle = document.getElementById("sidebarToggle");
+  if (!appShell || !toggle) {
+    return;
+  }
+  const storageKey = "sidebar_collapsed";
+  const collapsed = localStorage.getItem(storageKey) === "1";
+  appShell.classList.toggle("sidebar-collapsed", collapsed);
+
+  toggle.addEventListener("click", () => {
+    const nextCollapsed = !appShell.classList.contains("sidebar-collapsed");
+    appShell.classList.toggle("sidebar-collapsed", nextCollapsed);
+    localStorage.setItem(storageKey, nextCollapsed ? "1" : "0");
+  });
+}
+
+function initProjectListSelection() {
+  const selectAll = document.getElementById("selectAllProjects");
+  const rowCheckboxes = document.querySelectorAll(".project-row-checkbox");
+  const bulkForm = document.getElementById("bulkStatusForm");
+  if (!selectAll || !rowCheckboxes.length || !bulkForm) {
+    return;
+  }
+
+  function syncSelectAllState() {
+    const checkedCount = Array.from(rowCheckboxes).filter((checkbox) => checkbox.checked).length;
+    selectAll.checked = checkedCount > 0 && checkedCount === rowCheckboxes.length;
+    selectAll.indeterminate = checkedCount > 0 && checkedCount < rowCheckboxes.length;
+  }
+
+  selectAll.addEventListener("change", () => {
+    rowCheckboxes.forEach((checkbox) => {
+      checkbox.checked = selectAll.checked;
+    });
+    syncSelectAllState();
+  });
+  rowCheckboxes.forEach((checkbox) => {
+    checkbox.addEventListener("change", syncSelectAllState);
+  });
+
+  bulkForm.addEventListener("submit", (event) => {
+    const checked = Array.from(rowCheckboxes).filter((checkbox) => checkbox.checked);
+    if (!checked.length) {
+      event.preventDefault();
+      window.alert("请先勾选至少一个项目。");
+    }
+  });
+
+  syncSelectAllState();
+}
+
+function initConfirmActions() {
+  const modalElement = document.getElementById("confirmActionModal");
+  if (!modalElement || typeof bootstrap === "undefined") {
+    return;
+  }
+
+  const modal = new bootstrap.Modal(modalElement);
+  const titleNode = document.getElementById("confirmActionTitle");
+  const messageNode = document.getElementById("confirmActionMessage");
+  const confirmButton = document.getElementById("confirmActionSubmit");
+  if (!titleNode || !messageNode || !confirmButton) {
+    return;
+  }
+
+  let pendingForm = null;
+
+  document.querySelectorAll("[data-confirm-submit]").forEach((trigger) => {
+    trigger.addEventListener("click", () => {
+      const formId = trigger.dataset.confirmSubmit;
+      const form = document.getElementById(formId);
+      if (!form) {
+        return;
+      }
+      pendingForm = form;
+      titleNode.textContent = trigger.dataset.confirmTitle || "确认操作";
+      messageNode.textContent = trigger.dataset.confirmMessage || "确认继续执行当前操作吗？";
+      confirmButton.className = trigger.dataset.confirmButtonClass || "btn btn-danger";
+      confirmButton.textContent = trigger.dataset.confirmButtonText || "确认";
+      modal.show();
+    });
+  });
+
+  confirmButton.addEventListener("click", () => {
+    if (!pendingForm) {
+      modal.hide();
+      return;
+    }
+    const form = pendingForm;
+    pendingForm = null;
+    modal.hide();
+    form.submit();
+  });
+
+  modalElement.addEventListener("hidden.bs.modal", () => {
+    pendingForm = null;
+  });
+}
+
+function initProjectListFilters() {
+  const panel = document.getElementById("advancedProjectFilters");
+  const toggle = document.getElementById("toggleAdvancedFilters");
+  if (!panel || !toggle || typeof bootstrap === "undefined") {
+    return;
+  }
+
+  const storageKey = "project_list_advanced_filters";
+  const hasActiveFilters = panel.dataset.activeFilters === "1";
+  const collapse = bootstrap.Collapse.getOrCreateInstance(panel, { toggle: false });
+
+  if (hasActiveFilters) {
+    collapse.show();
+  } else {
+    const savedState = localStorage.getItem(storageKey);
+    if (savedState === "1") {
+      collapse.show();
+    } else {
+      collapse.hide();
+    }
+  }
+
+  panel.addEventListener("shown.bs.collapse", () => {
+    localStorage.setItem(storageKey, "1");
+  });
+
+  panel.addEventListener("hidden.bs.collapse", () => {
+    localStorage.setItem(storageKey, "0");
+  });
+}
+
+function initProjectToolbarTools() {
+  const panel = document.getElementById("projectToolbarTools");
+  const toggle = document.getElementById("toggleProjectTools");
+  if (!panel || !toggle || typeof bootstrap === "undefined") {
+    return;
+  }
+
+  const storageKey = "project_list_toolbar_tools";
+  const collapse = bootstrap.Collapse.getOrCreateInstance(panel, { toggle: false });
+  const savedState = localStorage.getItem(storageKey);
+
+  if (savedState === "1") {
+    collapse.show();
+  } else {
+    collapse.hide();
+  }
+
+  panel.addEventListener("shown.bs.collapse", () => {
+    localStorage.setItem(storageKey, "1");
+  });
+
+  panel.addEventListener("hidden.bs.collapse", () => {
+    localStorage.setItem(storageKey, "0");
+  });
+}
 
 function initAnnotationViewer() {
   const payloadNode = document.getElementById("annotationPayload");

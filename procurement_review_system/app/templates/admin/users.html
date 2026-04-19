@@ -23,7 +23,7 @@
           <td>{{ user.username }}</td>
           <td>{{ user.full_name }}</td>
           <td>{{ user.department }}</td>
-          <td>{% for role in user.roles %}<span class="badge text-bg-light border me-1">{{ role.name }}</span>{% endfor %}</td>
+          <td>{% for role in user.roles %}<span class="badge text-bg-light border me-1">{{ display_role(role.name) }}</span>{% endfor %}</td>
           <td>{% if user.is_active %}<span class="badge text-bg-success">启用</span>{% else %}<span class="badge text-bg-secondary">停用</span>{% endif %}</td>
           <td><a href="{{ url_for('admin.edit_user', user_id=user.id) }}" class="btn btn-sm btn-outline-secondary">编辑</a></td>
         </tr>

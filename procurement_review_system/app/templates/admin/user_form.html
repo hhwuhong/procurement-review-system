@@ -33,7 +33,7 @@
         {% for role in roles %}
         <div class="form-check form-check-inline">
           <input class="form-check-input" type="checkbox" name="roles" value="{{ role.name }}" {% if user and role in user.roles %}checked{% endif %}>
-          <label class="form-check-label">{{ role.name }}</label>
+          <label class="form-check-label">{{ display_role(role.name) }}</label>
         </div>
         {% endfor %}
       </div>

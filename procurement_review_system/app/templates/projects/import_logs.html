@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+  <h3 class="h5 mb-0">导入日志</h3>
+  <a href="{{ url_for('projects.import_excel') }}" class="btn btn-primary">继续导入</a>
+</div>
+<div class="card">
+  <div class="table-responsive">
+    <table class="table table-hover align-middle mb-0">
+      <thead>
+        <tr>
+          <th>时间</th>
+          <th>文件名</th>
+          <th>采购类型</th>
+          <th>状态</th>
+          <th>总数</th>
+          <th>成功</th>
+          <th>失败</th>
+          <th>失败明细</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for log in logs %}
+        <tr>
+          <td>{{ log.created_at.strftime('%Y-%m-%d %H:%M') }}</td>
+          <td>{{ log.file_name or '-' }}</td>
+          <td>{{ procurement_types.get(log.procurement_type, log.procurement_type) }}</td>
+          <td>{{ log.import_status }}</td>
+          <td>{{ log.total_count }}</td>
+          <td>{{ log.success_count }}</td>
+          <td>{{ log.fail_count }}</td>
+          <td><pre class="small mb-0">{{ log.error_details or '-' }}</pre></td>
+        </tr>
+        {% else %}
+        <tr><td colspan="8" class="text-center text-muted py-4">暂无导入日志</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

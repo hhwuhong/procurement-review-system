@@ -41,7 +41,7 @@ class ReviewService:
         parsed = self.ensure_parsed(current_file)
         if not parsed.text_content:
             raise ValueError("解析文本为空，无法发起评审。")
-        compliance_points = ComplianceService.get_applicable_points(project.procurement_method, project.project_category)
+        compliance_points = ComplianceService.get_applicable_points(project)
 
         batch = ReviewBatch(
             project_id=project.id,
@@ -53,14 +53,12 @@ class ReviewService:
             created_by=user_id,
         )
         db.session.add(batch)
-        project.status = "评审中" if review_type == "初审" else "待复审"
         db.session.commit()
 
         try:
-            result = self._invoke_review(project, parsed.text_content, compliance_points)
+            result = self._invoke_review(project, parsed.text_content, compliance_points, review_type=review_type)
             self._persist_result(batch, parsed, result, compliance_points)
             batch.status = "成功"
-            project.status = "待整改" if batch.total_issues > 0 else "已完成"
             if review_type == "复审":
                 previous = db.session.get(ReviewBatch, source_batch_id) if source_batch_id else None
                 if previous:
@@ -69,12 +67,11 @@ class ReviewService:
         except Exception as exc:  # noqa: BLE001
             batch.status = "失败"
             batch.error_message = str(exc)[:500]
-            project.status = "待评审" if review_type == "初审" else "待复审"
             db.session.commit()
             raise
         return batch
 
-    def _invoke_review(self, project: Project, text: str, compliance_points: list):
+    def _invoke_review(self, project: Project, text: str, compliance_points: list, *, review_type: str = "初审"):
         compliance_points_block = self._build_compliance_points_block(compliance_points)
         user_prompt = self.user_prompt_tpl.format(
             project_name=project.name,
@@ -88,7 +85,8 @@ class ReviewService:
         last_error = None
         for _ in range(2):
             try:
-                return self.llm_client.review_text(self.system_prompt, user_prompt)
+                request_mode = "AI复审" if review_type == "复审" else "AI评审"
+                return self.llm_client.review_text(self.system_prompt, user_prompt, request_mode=request_mode)
             except Exception as exc:  # noqa: BLE001
                 last_error = exc
         raise RuntimeError(f"智能评审失败：{last_error}")
@@ -180,7 +178,7 @@ class ReviewService:
             "warnings": json.loads(parsed.warnings_json or "[]"),
         }
 
-    def _persist_compliance_reviews(self, batch: ReviewBatch, reviews: list, compliance_points: list):
+    def _persist_compliance_reviews(self, batch: ReviewBatch, reviews, compliance_points: list):
         if not isinstance(reviews, list):
             reviews = []
 

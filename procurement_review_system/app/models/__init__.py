@@ -5,6 +5,7 @@ from datetime import datetime
 from werkzeug.security import generate_password_hash
 
 from app.extensions import db
+from app.utils.crypto import decrypt_text, encrypt_text
 
 
 class TimestampMixin:
@@ -49,19 +50,65 @@ class Project(TimestampMixin, db.Model):
     __tablename__ = "projects"
     id = db.Column(db.Integer, primary_key=True)
     name = db.Column(db.String(200), nullable=False)
+    project_name = db.Column(db.String(200), index=True)
     project_code = db.Column(db.String(100), unique=True, nullable=False, index=True)
+    procurement_type = db.Column(db.String(50), default="public_bidding", nullable=False, index=True)
+    source_type = db.Column(db.String(20), default="manual", nullable=False, index=True)
+    source_data_id = db.Column(db.String(100), index=True)
+    category_level1 = db.Column(db.String(200))
+    applicant = db.Column(db.String(100))
+    project_date = db.Column(db.DateTime, index=True)
     procurement_method = db.Column(db.String(100), nullable=False)
     project_category = db.Column(db.String(100), nullable=False)
     budget_amount = db.Column(db.Numeric(14, 2), default=0)
     department = db.Column(db.String(100), nullable=False)
     operator_name = db.Column(db.String(100), nullable=False)
+    approval_ref_no = db.Column(db.String(100))
     contact_phone = db.Column(db.String(30))
     description = db.Column(db.Text)
     status = db.Column(db.String(50), nullable=False, default="草稿", index=True)
+    current_status = db.Column(db.String(50), default="draft", nullable=False, index=True)
+    current_node = db.Column(db.String(50), default="采购员", nullable=False)
+    is_deleted = db.Column(db.Boolean, default=False, nullable=False, index=True)
+    deleted_at = db.Column(db.DateTime)
+    deleted_by = db.Column(db.Integer, db.ForeignKey("users.id"))
     created_by = db.Column(db.Integer, db.ForeignKey("users.id"))
 
     files = db.relationship("ProjectFile", backref="project", lazy=True, cascade="all, delete-orphan")
     review_batches = db.relationship("ReviewBatch", backref="project", lazy=True, cascade="all, delete-orphan")
+    ai_pre_reviews = db.relationship("AiPreReview", backref="project", lazy=True, cascade="all, delete-orphan")
+    import_logs = db.relationship("ProjectImportLog", backref="project", lazy=True)
+    review_assignments = db.relationship("ReviewAssignment", backref="project", lazy=True, cascade="all, delete-orphan")
+    review_records = db.relationship("ReviewRecord", backref="project", lazy=True, cascade="all, delete-orphan")
+    workflow_logs = db.relationship("WorkflowLog", backref="project", lazy=True, cascade="all, delete-orphan")
+    internal_supplier_ext = db.relationship(
+        "ProjectTypeInternalSupplierExt",
+        backref="project",
+        uselist=False,
+        cascade="all, delete-orphan",
+    )
+    public_bidding_ext = db.relationship(
+        "ProjectTypePublicBiddingExt",
+        backref="project",
+        uselist=False,
+        cascade="all, delete-orphan",
+    )
+    ecommerce_ext = db.relationship(
+        "ProjectTypeEcommerceExt",
+        backref="project",
+        uselist=False,
+        cascade="all, delete-orphan",
+    )
+
+    @property
+    def display_name(self) -> str:
+        return self.project_name or self.name
+
+    def sync_legacy_fields(self):
+        if self.project_name:
+            self.name = self.project_name
+        else:
+            self.project_name = self.name
 
 
 class ProjectFile(TimestampMixin, db.Model):
@@ -155,6 +202,184 @@ class ReviewIssue(TimestampMixin, db.Model):
     rectifications = db.relationship("Rectification", backref="issue", lazy=True, cascade="all, delete-orphan")
 
 
+class AiPreReview(TimestampMixin, db.Model):
+    __tablename__ = "ai_pre_reviews"
+    id = db.Column(db.Integer, primary_key=True)
+    project_id = db.Column(db.Integer, db.ForeignKey("projects.id"), nullable=False, index=True)
+    file_id = db.Column(db.Integer, db.ForeignKey("project_files.id"), nullable=False, index=True)
+    status = db.Column(db.String(30), nullable=False, default="处理中", index=True)
+    summary = db.Column(db.Text)
+    overall_risk_level = db.Column(db.String(20))
+    ai_suggestion = db.Column(db.Text)
+    llm_model = db.Column(db.String(100))
+    started_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
+    finished_at = db.Column(db.DateTime)
+    error_message = db.Column(db.String(500))
+    created_by = db.Column(db.Integer, db.ForeignKey("users.id"))
+
+    file = db.relationship("ProjectFile", lazy="joined")
+    items = db.relationship("AiPreReviewItem", backref="pre_review", lazy=True, cascade="all, delete-orphan")
+    assignments = db.relationship("ReviewAssignment", backref="ai_pre_review", lazy=True)
+
+
+class AiPreReviewItem(db.Model):
+    __tablename__ = "ai_pre_review_items"
+    id = db.Column(db.Integer, primary_key=True)
+    pre_review_id = db.Column(db.Integer, db.ForeignKey("ai_pre_reviews.id"), nullable=False, index=True)
+    compliance_point_id = db.Column(db.Integer, db.ForeignKey("compliance_points.id"), index=True)
+    item_type = db.Column(db.String(20), nullable=False, default="issue", index=True)
+    point_code = db.Column(db.String(50), index=True)
+    point_name = db.Column(db.String(255))
+    dimension = db.Column(db.String(20), nullable=False, index=True)
+    section = db.Column(db.String(255))
+    source_text = db.Column(db.Text)
+    problem = db.Column(db.Text)
+    risk_level = db.Column(db.String(20), index=True)
+    basis = db.Column(db.Text)
+    suggestion = db.Column(db.Text)
+    required_fix = db.Column(db.Boolean, default=False, nullable=False)
+    confidence = db.Column(db.Float, default=0.0)
+    start_offset = db.Column(db.Integer)
+    end_offset = db.Column(db.Integer)
+    paragraph_index = db.Column(db.Integer)
+    page_no = db.Column(db.Integer)
+    anchor_text = db.Column(db.String(255))
+    highlight_color = db.Column(db.String(30))
+    conclusion = db.Column(db.String(30))
+    matched = db.Column(db.Boolean, default=False, nullable=False)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
+
+    compliance_point = db.relationship("CompliancePoint", lazy="joined")
+
+
+class ProjectImportLog(TimestampMixin, db.Model):
+    __tablename__ = "project_import_logs"
+    id = db.Column(db.Integer, primary_key=True)
+    project_id = db.Column(db.Integer, db.ForeignKey("projects.id"), index=True)
+    source_type = db.Column(db.String(20), nullable=False, index=True)
+    procurement_type = db.Column(db.String(50), nullable=False, index=True)
+    file_name = db.Column(db.String(255))
+    import_status = db.Column(db.String(30), nullable=False, default="成功")
+    total_count = db.Column(db.Integer, default=0, nullable=False)
+    success_count = db.Column(db.Integer, default=0, nullable=False)
+    fail_count = db.Column(db.Integer, default=0, nullable=False)
+    error_details = db.Column(db.Text)
+    raw_payload = db.Column(db.Text)
+    imported_by = db.Column(db.Integer, db.ForeignKey("users.id"))
+
+
+class ReviewAssignment(TimestampMixin, db.Model):
+    __tablename__ = "review_assignments"
+    id = db.Column(db.Integer, primary_key=True)
+    project_id = db.Column(db.Integer, db.ForeignKey("projects.id"), nullable=False, index=True)
+    ai_pre_review_id = db.Column(db.Integer, db.ForeignKey("ai_pre_reviews.id"), index=True)
+    review_role = db.Column(db.String(50), nullable=False, index=True)
+    reviewer_id = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=False, index=True)
+    reviewer_name = db.Column(db.String(100))
+    assigned_by = db.Column(db.Integer, db.ForeignKey("users.id"))
+    status = db.Column(db.String(30), nullable=False, default="待处理", index=True)
+    remarks = db.Column(db.Text)
+    assigned_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
+    completed_at = db.Column(db.DateTime)
+
+    review_records = db.relationship("ReviewRecord", backref="assignment", lazy=True)
+
+
+class ReviewRecord(TimestampMixin, db.Model):
+    __tablename__ = "review_records"
+    id = db.Column(db.Integer, primary_key=True)
+    project_id = db.Column(db.Integer, db.ForeignKey("projects.id"), nullable=False, index=True)
+    assignment_id = db.Column(db.Integer, db.ForeignKey("review_assignments.id"), index=True)
+    ai_item_id = db.Column(db.Integer, db.ForeignKey("ai_pre_review_items.id"), index=True)
+    reviewer_id = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=False, index=True)
+    review_role = db.Column(db.String(50), nullable=False, index=True)
+    review_dimension = db.Column(db.String(20), index=True)
+    record_type = db.Column(db.String(30), nullable=False, default="review", index=True)
+    conclusion = db.Column(db.String(30), nullable=False, index=True)
+    reviewer_decision = db.Column(db.String(20))
+    reviewer_problem = db.Column(db.Text)
+    reviewer_basis = db.Column(db.Text)
+    reviewer_suggestion = db.Column(db.Text)
+    reviewer_required_fix = db.Column(db.Boolean, default=False, nullable=False)
+    reviewer_comment = db.Column(db.Text)
+    final_risk_level = db.Column(db.String(20))
+    is_false_positive = db.Column(db.Boolean, default=False, nullable=False)
+    is_new_issue = db.Column(db.Boolean, default=False, nullable=False)
+    problem_description = db.Column(db.Text)
+    suggestion = db.Column(db.Text)
+    attachment_remark = db.Column(db.Text)
+    ai_summary = db.Column(db.Text)
+    confirmed_at = db.Column(db.DateTime)
+    submitted_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
+
+    ai_item = db.relationship("AiPreReviewItem", lazy="joined")
+
+
+class WorkflowLog(db.Model):
+    __tablename__ = "workflow_logs"
+    id = db.Column(db.Integer, primary_key=True)
+    project_id = db.Column(db.Integer, db.ForeignKey("projects.id"), nullable=False, index=True)
+    from_status = db.Column(db.String(50))
+    to_status = db.Column(db.String(50), nullable=False)
+    action = db.Column(db.String(100), nullable=False)
+    operator_id = db.Column(db.Integer, db.ForeignKey("users.id"))
+    operator_name = db.Column(db.String(100))
+    remarks = db.Column(db.Text)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
+
+
+class ProjectTypeInternalSupplierExt(TimestampMixin, db.Model):
+    __tablename__ = "project_type_internal_supplier_ext"
+    id = db.Column(db.Integer, primary_key=True)
+    project_id = db.Column(db.Integer, db.ForeignKey("projects.id"), nullable=False, unique=True, index=True)
+    supplier_pool_name = db.Column(db.String(255))
+    candidate_suppliers = db.Column(db.Text)
+    selected_result = db.Column(db.Text)
+    negotiation_time = db.Column(db.DateTime)
+    acceptance_date = db.Column(db.DateTime)
+    review_resolution = db.Column(db.Text)
+    acceptance_result = db.Column(db.Text)
+    contract_sign_time = db.Column(db.DateTime)
+    purchase_content = db.Column(db.Text)
+    draw_supplier_date = db.Column(db.DateTime)
+
+
+class ProjectTypePublicBiddingExt(TimestampMixin, db.Model):
+    __tablename__ = "project_type_public_bidding_ext"
+    id = db.Column(db.Integer, primary_key=True)
+    project_id = db.Column(db.Integer, db.ForeignKey("projects.id"), nullable=False, unique=True, index=True)
+    bid_review_date = db.Column(db.DateTime)
+    bid_opening_time = db.Column(db.DateTime)
+    notification_sent_date = db.Column(db.DateTime)
+    contract_sign_deadline = db.Column(db.DateTime)
+    contract_sign_time = db.Column(db.DateTime)
+    winning_supplier = db.Column(db.String(255))
+    deal_amount_desc = db.Column(db.String(255))
+
+
+class ProjectTypeEcommerceExt(TimestampMixin, db.Model):
+    __tablename__ = "project_type_ecommerce_ext"
+    id = db.Column(db.Integer, primary_key=True)
+    project_id = db.Column(db.Integer, db.ForeignKey("projects.id"), nullable=False, unique=True, index=True)
+    ecommerce_request_no = db.Column(db.String(100), index=True)
+    request_date = db.Column(db.DateTime)
+    acceptance_complete_date = db.Column(db.DateTime)
+    total_price_yuan = db.Column(db.Numeric(14, 2), default=0)
+    order_no = db.Column(db.String(100))
+
+
+class JdySyncLog(db.Model):
+    __tablename__ = "jdy_sync_logs"
+    id = db.Column(db.Integer, primary_key=True)
+    sync_type = db.Column(db.String(50), nullable=False)
+    status = db.Column(db.String(30), nullable=False)
+    message = db.Column(db.String(500))
+    request_summary = db.Column(db.Text)
+    response_summary = db.Column(db.Text)
+    triggered_by = db.Column(db.Integer, db.ForeignKey("users.id"))
+    created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
+
+
 class CompliancePoint(TimestampMixin, db.Model):
     __tablename__ = "compliance_points"
     id = db.Column(db.Integer, primary_key=True)
@@ -212,6 +437,45 @@ class Rectification(TimestampMixin, db.Model):
     submitted_by = db.Column(db.Integer, db.ForeignKey("users.id"))
 
 
+class LLMConfig(TimestampMixin, db.Model):
+    __tablename__ = "llm_configs"
+    id = db.Column(db.Integer, primary_key=True)
+    name = db.Column(db.String(100), nullable=False, unique=True, index=True)
+    provider_name = db.Column(db.String(100), default="阿里云 DashScope Compatible")
+    base_url = db.Column(db.String(255), nullable=False)
+    _api_key = db.Column("api_key", db.Text, nullable=False)
+    api_key_hint = db.Column(db.String(32))
+    model = db.Column(db.String(100), nullable=False)
+    enabled = db.Column(db.Boolean, default=False, nullable=False, index=True)
+    timeout = db.Column(db.Integer, default=60)
+    max_tokens = db.Column(db.Integer, default=1000)
+    temperature = db.Column(db.Float, default=0.2)
+    remarks = db.Column(db.Text)
+    created_by = db.Column(db.Integer, db.ForeignKey("users.id"))
+    updated_by = db.Column(db.Integer, db.ForeignKey("users.id"))
+    is_deleted = db.Column(db.Boolean, default=False, nullable=False, index=True)
+
+    @property
+    def masked_api_key(self) -> str:
+        if not self.api_key_hint:
+            return "未配置"
+        return self.api_key_hint
+
+    @property
+    def api_key(self) -> str:
+        return decrypt_text(self._api_key)
+
+    @api_key.setter
+    def api_key(self, value: str) -> None:
+        raw = (value or "").strip()
+        if not raw:
+            self._api_key = ""
+            self.api_key_hint = None
+            return
+        self._api_key = encrypt_text(raw)
+        self.api_key_hint = raw[:3] + "****" + raw[-4:] if len(raw) > 8 else "已配置"
+
+
 class OperationLog(db.Model):
     __tablename__ = "operation_logs"
     id = db.Column(db.Integer, primary_key=True)
@@ -238,9 +502,12 @@ class LLMCallLog(db.Model):
 
 def seed_default_roles():
     default_roles = {
-        "admin": "管理员",
-        "operator": "采购办经办人",
-        "dept_user": "责任部门用户",
+        "admin": "系统超级管理员",
+        "purchaser": "采购员",
+        "purchase_admin": "采购管理员",
+        "finance_reviewer": "财务评审员",
+        "legal_reviewer": "法规评审员",
+        "audit_reviewer": "审计评审员",
     }
     for name, desc in default_roles.items():
         role = Role.query.filter_by(name=name).first()

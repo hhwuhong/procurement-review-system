@@ -6,7 +6,7 @@ from typing import Optional
 class ConfigLoader:
     """从 ini 文件读取系统配置。"""
 
-    REQUIRED_SECTIONS = ["app", "database", "upload", "llm", "logging"]
+    REQUIRED_SECTIONS = ["app", "database", "upload", "logging", "jdy"]
 
     def __init__(self, config_path: Optional[str] = None):
         root = Path(__file__).resolve().parent
@@ -69,12 +69,13 @@ class ConfigLoader:
             },
             "TEXT_PREVIEW_LENGTH": self.getint("upload", "text_preview_length", fallback=3000),
             "DOCUMENT_MAX_TEXT_LENGTH": self.getint("upload", "document_max_text_length", fallback=15000),
-            "LLM_BASE_URL": self.get("llm", "base_url", fallback=""),
-            "LLM_API_KEY": self.get("llm", "api_key", fallback=""),
-            "LLM_MODEL": self.get("llm", "model", fallback=""),
-            "LLM_TIMEOUT": self.getint("llm", "timeout", fallback=60),
-            "LLM_TEMPERATURE": self.getfloat("llm", "temperature", fallback=0.2),
-            "LLM_MOCK_ENABLED": self.getboolean("llm", "mock_enabled", fallback=True),
+            "AI_PRE_REVIEW_AUTO": self.getboolean("app", "ai_pre_review_auto", fallback=False),
+            "JDY_ENABLED": self.getboolean("jdy", "enabled", fallback=False),
+            "JDY_APP_ID": self.get("jdy", "app_id", fallback=""),
+            "JDY_ENTRY_ID": self.get("jdy", "entry_id", fallback=""),
+            "JDY_API_KEY": self.get("jdy", "api_key", fallback=""),
+            "JDY_API_SECRET": self.get("jdy", "api_secret", fallback=""),
+            "JDY_BASE_URL": self.get("jdy", "base_url", fallback=""),
             "LOG_LEVEL": self.get("logging", "level", fallback="INFO"),
             "LOG_DIR": str(log_dir),
             "CONFIG_LOADER": self,

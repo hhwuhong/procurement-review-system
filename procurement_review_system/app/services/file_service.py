@@ -1,4 +1,3 @@
-import os
 import uuid
 from pathlib import Path
 
@@ -7,10 +6,14 @@ from werkzeug.datastructures import FileStorage
 from werkzeug.utils import secure_filename
 
 from app.extensions import db
-from app.models import Project, ProjectFile
+from app.models import AiPreReview, Project, ProjectFile, ReviewBatch
 
 
 class FileService:
+    MAIN_FILE_DELETE_MESSAGE = "主采购文件不可删除"
+    CURRENT_MAIN_FILE_DELETE_MESSAGE = "当前版本主采购文件不可删除"
+    REFERENCED_FILE_DELETE_MESSAGE = "当前文件已被评审流程引用，不可删除"
+
     @staticmethod
     def allowed_file(filename: str) -> bool:
         return "." in filename and filename.rsplit(".", 1)[1].lower() in current_app.config["ALLOWED_EXTENSIONS"]
@@ -56,10 +59,6 @@ class FileService:
             remark=remark,
         )
         db.session.add(file_record)
-        if file_type == "revision":
-            project.status = "待复审"
-        elif file_type == "main" and project.status == "草稿":
-            project.status = "待评审"
         db.session.commit()
         return file_record
 
@@ -72,7 +71,30 @@ class FileService:
         )
 
     @staticmethod
+    def is_main_procurement_file(file_record: ProjectFile) -> bool:
+        return file_record.file_type in {"main", "revision"}
+
+    @staticmethod
+    def is_current_active_file(file_record: ProjectFile) -> bool:
+        return bool(file_record.is_current and FileService.is_main_procurement_file(file_record))
+
+    @staticmethod
+    def can_delete_file(file_record: ProjectFile) -> tuple[bool, str]:
+        if FileService.is_main_procurement_file(file_record):
+            if FileService.is_current_active_file(file_record):
+                return False, FileService.CURRENT_MAIN_FILE_DELETE_MESSAGE
+            return False, FileService.MAIN_FILE_DELETE_MESSAGE
+
+        has_review_batch = ReviewBatch.query.filter_by(project_file_id=file_record.id).first() is not None
+        has_pre_review = AiPreReview.query.filter_by(file_id=file_record.id).first() is not None
+        if file_record.parsed_document or has_review_batch or has_pre_review:
+            return False, FileService.REFERENCED_FILE_DELETE_MESSAGE
+        return True, ""
+
+    @staticmethod
     def logical_delete(file_record: ProjectFile):
-        if os.path.exists(file_record.file_path):
-            file_record.is_deleted = True
-            db.session.commit()
+        allowed, message = FileService.can_delete_file(file_record)
+        if not allowed:
+            raise ValueError(message)
+        file_record.is_deleted = True
+        db.session.commit()

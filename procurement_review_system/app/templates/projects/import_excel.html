@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="row g-3">
+  <div class="col-lg-5">
+    <div class="card">
+      <div class="card-header">Excel 导入项目</div>
+      <div class="card-body">
+        <form method="post" enctype="multipart/form-data" class="row g-3">
+          <div class="col-12">
+            <label class="form-label">采购类型</label>
+            <select name="procurement_type" class="form-select" required>
+              <option value="">请选择</option>
+              {% for key, label in procurement_types.items() %}
+              <option value="{{ key }}">{{ label }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="col-12">
+            <label class="form-label">Excel 文件</label>
+            <input type="file" name="file" class="form-control" accept=".xlsx,.xlsm" required>
+          </div>
+          <div class="col-12">
+            <button class="btn btn-primary">开始导入</button>
+            <a href="{{ url_for('projects.import_logs') }}" class="btn btn-outline-secondary">查看导入日志</a>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+  <div class="col-lg-7">
+    <div class="card">
+      <div class="card-header">模板下载</div>
+      <div class="card-body">
+        <div class="d-flex flex-wrap gap-2">
+          {% for key, label in procurement_types.items() %}
+          <a class="btn btn-outline-primary" href="{{ url_for('projects.download_import_template', procurement_type=key) }}">{{ label }}模板</a>
+          {% endfor %}
+        </div>
+        <div class="alert alert-light mt-3 mb-0">
+          导入时会按采购类型做字段兼容、日期解析、空值容错与重复项目识别。失败明细可在导入日志中查看。
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

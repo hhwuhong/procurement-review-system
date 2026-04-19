@@ -7,7 +7,21 @@
   </div>
   <div class="d-flex gap-2">
     <a href="{{ url_for('admin.compliance_point_import') }}" class="btn btn-outline-secondary">批量导入</a>
+    <form method="post" action="{{ url_for('admin.compliance_point_repair') }}">
+      <button class="btn btn-outline-dark">数据修复</button>
+    </form>
     <a href="{{ url_for('admin.compliance_point_create') }}" class="btn btn-primary">新增合规点</a>
+  </div>
+</div>
+
+<div class="card mb-3">
+  <div class="card-body py-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+    <div class="small text-muted">
+      合规点总数 <strong class="text-dark">{{ point_stats.total }}</strong>，
+      启用中 <strong class="text-success">{{ point_stats.enabled_total }}</strong>，
+      停用 <strong class="text-secondary">{{ point_stats.disabled_total }}</strong>
+    </div>
+    <div class="small text-muted">如历史导入数据存在空格、采购类型不一致或误设为未启用，可点击“数据修复”统一清洗。</div>
   </div>
 </div>
 
@@ -35,7 +49,7 @@
       <div class="col-md-3">
         <select name="procurement_method" class="form-select">
           <option value="">全部采购方式</option>
-          {% for item in procurement_methods %}
+          {% for item in procurement_type_options %}
           <option value="{{ item }}" {% if filters.procurement_method == item %}selected{% endif %}>{{ item }}</option>
           {% endfor %}
         </select>
@@ -57,6 +71,7 @@
           <th>维度</th>
           <th>分类</th>
           <th>适用采购方式</th>
+          <th>适用项目类别</th>
           <th>排序</th>
           <th>状态</th>
           <th>操作</th>
@@ -69,7 +84,16 @@
           <td>{{ point.point_name }}</td>
           <td>{{ point.dimension }}</td>
           <td>{{ point.category or '-' }}</td>
-          <td>{{ point.applicable_procurement_type or '全部' }}</td>
+          <td>
+            <div class="d-flex flex-wrap gap-1">
+              {% for scope in point.applicable_procurement_type.split(',') if scope %}
+              <span class="badge text-bg-light border">{{ scope }}</span>
+              {% else %}
+              <span class="text-muted">-</span>
+              {% endfor %}
+            </div>
+          </td>
+          <td>{{ point.applicable_project_type or '全部' }}</td>
           <td>{{ point.sort_no }}</td>
           <td>
             {% if point.enabled %}
@@ -91,7 +115,7 @@
           </td>
         </tr>
         {% else %}
-        <tr><td colspan="8" class="text-center text-muted py-4">暂无合规点数据</td></tr>
+        <tr><td colspan="9" class="text-center text-muted py-4">暂无合规点数据</td></tr>
         {% endfor %}
       </tbody>
     </table>

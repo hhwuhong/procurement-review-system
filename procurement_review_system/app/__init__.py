@@ -6,6 +6,8 @@ from app.extensions import db
 from app.models import seed_default_roles
 from app.routes import register_blueprints
 from app.services.schema_service import SchemaService
+from app.utils.constants import ROLE_LABELS, WORKFLOW_STATUS_LABELS
+from app.utils.display import get_role_label, get_roles_text
 from app.utils.logging_utils import setup_logging
 from app.utils.template_filters import register_template_filters
 
@@ -23,6 +25,15 @@ def create_app(config_path: Optional[str] = None) -> Flask:
     db.init_app(app)
     register_template_filters(app)
     register_blueprints(app)
+
+    @app.context_processor
+    def inject_display_utils():
+        return {
+            "role_name_map": ROLE_LABELS,
+            "workflow_status_map": WORKFLOW_STATUS_LABELS,
+            "display_role": get_role_label,
+            "display_roles": get_roles_text,
+        }
 
     with app.app_context():
         db.create_all()

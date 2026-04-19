@@ -22,7 +22,7 @@ class AuthService:
             department=data.get("department", "").strip(),
             phone=data.get("phone", "").strip(),
             email=data.get("email", "").strip(),
-            is_active=data.get("is_active", True),
+            is_active=AuthService._normalize_bool(data.get("is_active", True)),
         )
         user.set_password(data["password"])
         user.roles = Role.query.filter(Role.name.in_(role_names)).all()
@@ -36,9 +36,15 @@ class AuthService:
         user.department = data.get("department", "").strip()
         user.phone = data.get("phone", "").strip()
         user.email = data.get("email", "").strip()
-        user.is_active = bool(data.get("is_active"))
+        user.is_active = AuthService._normalize_bool(data.get("is_active"))
         if data.get("password"):
             user.set_password(data["password"])
         user.roles = Role.query.filter(Role.name.in_(role_names)).all()
         db.session.commit()
         return user
+
+    @staticmethod
+    def _normalize_bool(value):
+        if isinstance(value, bool):
+            return value
+        return str(value).strip().lower() in {"1", "true", "yes", "y", "on"}

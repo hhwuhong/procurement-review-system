@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+  <div>
+    <h3 class="h5 mb-1">{{ config_item.name }}</h3>
+    <div class="text-muted">查看数据库中的大模型配置详情、加密密钥状态与当前启用状态。</div>
+  </div>
+  <div class="d-flex gap-2">
+    <a href="{{ url_for('admin.llm_config_edit', config_id=config_item.id) }}" class="btn btn-primary">编辑配置</a>
+    <a href="{{ url_for('admin.llm_configs') }}" class="btn btn-outline-secondary">返回列表</a>
+  </div>
+</div>
+
+<div class="row g-3">
+  <div class="col-lg-7">
+    <div class="card">
+      <div class="card-header">基础信息</div>
+      <div class="card-body">
+        <table class="table mb-0">
+          <tr><th style="width: 180px;">配置名称</th><td>{{ config_item.name }}</td></tr>
+          <tr><th>提供方名称</th><td>{{ config_item.provider_name or '阿里云 DashScope Compatible' }}</td></tr>
+          <tr><th>接口地址</th><td class="text-break">{{ config_item.base_url }}</td></tr>
+          <tr><th>模型编码</th><td>{{ config_item.model }}</td></tr>
+          <tr><th>API Key</th><td>{{ config_item.masked_api_key }}</td></tr>
+          <tr><th>超时时间</th><td>{{ config_item.timeout or 60 }} 秒</td></tr>
+          <tr><th>Max Tokens</th><td>{{ config_item.max_tokens or default_max_tokens }}</td></tr>
+          <tr><th>Temperature</th><td>{{ config_item.temperature if config_item.temperature is not none else 0.2 }}</td></tr>
+          <tr><th>备注</th><td>{{ config_item.remarks or '-' }}</td></tr>
+        </table>
+      </div>
+    </div>
+  </div>
+  <div class="col-lg-5">
+    <div class="card">
+      <div class="card-header">状态信息</div>
+      <div class="card-body">
+        <div class="mb-3">
+          {% if config_item.enabled %}
+          <span class="badge text-bg-success">当前启用中</span>
+          {% else %}
+          <span class="badge text-bg-secondary">当前未启用</span>
+          {% endif %}
+        </div>
+        <div class="small text-muted mb-3">
+          启用某条配置后，系统会自动停用其他大模型配置，并仅使用该数据库配置进行 AI 初审与评审调用。
+        </div>
+        <table class="table mb-0">
+          <tr><th style="width: 120px;">创建时间</th><td>{{ config_item.created_at.strftime('%Y-%m-%d %H:%M') if config_item.created_at else '-' }}</td></tr>
+          <tr><th>更新时间</th><td>{{ config_item.updated_at.strftime('%Y-%m-%d %H:%M') if config_item.updated_at else '-' }}</td></tr>
+          <tr><th>创建人ID</th><td>{{ config_item.created_by or '-' }}</td></tr>
+          <tr><th>更新人ID</th><td>{{ config_item.updated_by or '-' }}</td></tr>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

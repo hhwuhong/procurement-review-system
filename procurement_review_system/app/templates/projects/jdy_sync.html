@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="row g-3">
+  <div class="col-lg-6">
+    <div class="card">
+      <div class="card-header">简道云同步</div>
+      <div class="card-body">
+        <div class="mb-3">
+          当前状态：
+          {% if jdy_enabled %}
+          <span class="badge text-bg-success">已启用占位模式</span>
+          {% else %}
+          <span class="badge text-bg-warning">暂未启用</span>
+          {% endif %}
+        </div>
+        <form method="post">
+          <button class="btn btn-primary">从简道云同步</button>
+        </form>
+        <div class="alert alert-light mt-3 mb-0">
+          本次版本仅预留简道云接口能力、配置项和适配层，当前不会发起真实外部调用。
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="col-lg-6">
+    <div class="card">
+      <div class="card-header">同步结果</div>
+      <div class="card-body">
+        {% if result %}
+        <div><strong>启用状态：</strong>{{ '是' if result.enabled else '否' }}</div>
+        <div class="mt-2"><strong>消息：</strong>{{ result.message }}</div>
+        {% else %}
+        <div class="text-muted">点击“从简道云同步”可触发占位逻辑，若未启用会提示当前仅支持手动录入和 Excel 导入。</div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

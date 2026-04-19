@@ -1,0 +1,223 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="row g-3">
+  <div class="col-lg-7">
+    <div class="card">
+      <div class="card-header">{{ role_label }}</div>
+      <div class="card-body">
+        <div class="mb-3 text-muted">{{ project.display_name }} / {{ project.project_code }}</div>
+        <form method="post" class="row g-3">
+          <input type="hidden" name="pre_review_id" value="{{ pre_review.id if pre_review else '' }}">
+          <div class="col-md-4">
+            <label class="form-label">评审结论</label>
+            <select name="conclusion" class="form-select" required>
+              <option value="">请选择</option>
+              {% for item in conclusions %}
+              <option value="{{ item }}">{{ item }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="col-md-4">
+            <label class="form-label">最终风险等级</label>
+            <select name="final_risk_level" class="form-select">
+              <option value="">请选择</option>
+              <option value="高">高</option>
+              <option value="中">中</option>
+              <option value="低">低</option>
+            </select>
+          </div>
+          <div class="col-12">
+            <label class="form-label">本专业最终意见</label>
+            <textarea name="problem_description" class="form-control" rows="4"></textarea>
+          </div>
+          <div class="col-12">
+            <label class="form-label">本专业整改建议</label>
+            <textarea name="suggestion" class="form-control" rows="4"></textarea>
+          </div>
+          <div class="col-12">
+            <label class="form-label">评审备注</label>
+            <textarea name="reviewer_comment" class="form-control" rows="2"></textarea>
+          </div>
+          <div class="col-12">
+            <label class="form-label">附件备注</label>
+            <textarea name="attachment_remark" class="form-control" rows="2"></textarea>
+          </div>
+          <div class="col-12">
+            <label class="form-label">AI 辅助意见摘录</label>
+            <textarea name="ai_summary" class="form-control" rows="3" placeholder="可粘贴或归纳 AI 辅助结果中的要点，最终结论以人工评审为准。"></textarea>
+          </div>
+
+          <div class="col-12"><hr><h6>AI 预审结果人工确认</h6></div>
+          {% for item in ai_items %}
+          <div class="col-12">
+            <div class="border rounded p-3 bg-light-subtle">
+              <div class="d-flex justify-content-between">
+                <div>
+                  <strong>{{ item.point_code or '-' }} / {{ item.point_name or '未命名合规点' }}</strong>
+                  <div class="small text-muted mt-1">{{ item.dimension }} / 风险 {{ item.risk_level }} / {{ item.section or '未定位章节' }}</div>
+                </div>
+                <div class="text-end small text-muted">置信度 {{ '%.2f'|format(item.confidence or 0) }}</div>
+              </div>
+              <div class="mt-2"><strong>AI 建议：</strong>{{ item.problem }}</div>
+              <div class="small mt-1"><strong>依据：</strong>{{ item.basis or '-' }}</div>
+              <div class="small mt-1"><strong>建议：</strong>{{ item.suggestion or '-' }}</div>
+              <div class="small mt-1"><strong>命中原文：</strong>{{ item.source_text or '-' }}</div>
+              <div class="row g-2 mt-2">
+                <div class="col-md-3">
+                  <label class="form-label">人工动作</label>
+                  <select name="ai_item_{{ item.id }}_decision" class="form-select form-select-sm">
+                    <option value="">不单独标记</option>
+                    {% for decision in reviewer_decisions %}
+                    {% if decision != '新增' %}
+                    <option value="{{ decision }}">{{ decision }}</option>
+                    {% endif %}
+                    {% endfor %}
+                  </select>
+                </div>
+                <div class="col-md-3">
+                  <label class="form-label">最终风险</label>
+                  <select name="ai_item_{{ item.id }}_risk_level" class="form-select form-select-sm">
+                    <option value="">沿用 AI</option>
+                    <option value="高">高</option>
+                    <option value="中">中</option>
+                    <option value="低">低</option>
+                  </select>
+                </div>
+                <div class="col-md-3">
+                  <label class="form-label">必须整改</label>
+                  <div class="form-check mt-2">
+                    <input class="form-check-input" type="checkbox" name="ai_item_{{ item.id }}_required_fix" {% if item.required_fix %}checked{% endif %}>
+                    <label class="form-check-label">需重点整改</label>
+                  </div>
+                </div>
+                <div class="col-md-3">
+                  <label class="form-label">人工备注</label>
+                  <input name="ai_item_{{ item.id }}_comment" class="form-control form-control-sm">
+                </div>
+                <div class="col-md-6">
+                  <label class="form-label">人工问题描述</label>
+                  <textarea name="ai_item_{{ item.id }}_problem" class="form-control form-control-sm" rows="2"></textarea>
+                </div>
+                <div class="col-md-6">
+                  <label class="form-label">人工依据</label>
+                  <textarea name="ai_item_{{ item.id }}_basis" class="form-control form-control-sm" rows="2"></textarea>
+                </div>
+                <div class="col-12">
+                  <label class="form-label">人工建议</label>
+                  <textarea name="ai_item_{{ item.id }}_suggestion" class="form-control form-control-sm" rows="2"></textarea>
+                </div>
+              </div>
+            </div>
+          </div>
+          {% else %}
+          <div class="col-12"><div class="text-muted">当前专业暂无 AI 预审问题，可直接提交人工评审结论。</div></div>
+          {% endfor %}
+
+          <div class="col-12"><hr><h6>补充新问题</h6></div>
+          <div class="col-md-4">
+            <label class="form-label">新增问题风险等级</label>
+            <select name="new_issue_risk_level" class="form-select">
+              <option value="中" selected>中</option>
+              <option value="高">高</option>
+              <option value="低">低</option>
+            </select>
+          </div>
+          <div class="col-md-4">
+            <label class="form-label">必须整改</label>
+            <div class="form-check mt-2">
+              <input class="form-check-input" type="checkbox" name="new_issue_required_fix" checked>
+              <label class="form-check-label">需采购员重点整改</label>
+            </div>
+          </div>
+          <div class="col-md-4">
+            <label class="form-label">新增问题备注</label>
+            <input name="new_issue_comment" class="form-control">
+          </div>
+          <div class="col-12">
+            <label class="form-label">新增问题描述</label>
+            <textarea name="new_issue_problem" class="form-control" rows="3"></textarea>
+          </div>
+          <div class="col-md-6">
+            <label class="form-label">新增问题依据</label>
+            <textarea name="new_issue_basis" class="form-control" rows="3"></textarea>
+          </div>
+          <div class="col-md-6">
+            <label class="form-label">新增问题建议</label>
+            <textarea name="new_issue_suggestion" class="form-control" rows="3"></textarea>
+          </div>
+
+          <div class="col-12">
+            <button class="btn btn-primary">提交评审意见</button>
+            <a href="{{ url_for('projects.project_detail', project_id=project.id) }}" class="btn btn-outline-secondary">返回详情</a>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+  <div class="col-lg-5">
+    <div class="card mb-3">
+      <div class="card-header">本专业 AI 初审结果</div>
+      <div class="card-body">
+        {% if pre_review %}
+        <div class="mb-2"><strong>AI 预审批次：</strong>#{{ pre_review.id }}</div>
+        <div class="mb-2 text-muted">{{ pre_review.summary or '暂无 AI 摘要' }}</div>
+        <div class="d-flex gap-2">
+          <a href="{{ url_for('projects.ai_pre_review_result', project_id=project.id) }}" class="btn btn-sm btn-outline-primary">查看 AI 初审结果</a>
+          <a href="{{ url_for('projects.ai_pre_review_document', project_id=project.id, dimension=ai_items[0].dimension if ai_items else '') }}" class="btn btn-sm btn-outline-secondary">查看本专业高亮</a>
+        </div>
+        <hr>
+        <div class="small text-muted mb-2">本专业合规点审查结果</div>
+        <div class="table-responsive">
+          <table class="table table-sm align-middle mb-0">
+            <thead>
+              <tr><th>编码</th><th>结论</th><th>风险</th></tr>
+            </thead>
+            <tbody>
+              {% for item in compliance_items %}
+              <tr>
+                <td>{{ item.point_code }}</td>
+                <td>{{ item.conclusion }}</td>
+                <td>{{ item.risk_level }}</td>
+              </tr>
+              {% else %}
+              <tr><td colspan="3" class="text-center text-muted">暂无合规点结果</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        {% else %}
+        <div class="text-muted">当前项目尚无 AI 初审记录。</div>
+        {% endif %}
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-header">本专业高亮正文</div>
+      <div class="card-body">
+        {% if pre_review %}
+        <div class="annotation-detail empty mb-3" id="annotationDetail">点击高亮或右侧列表查看 AI 建议详情。</div>
+        <div class="annotated-document doc-viewer-card" id="annotatedDocument">{{ highlight_view.html|safe }}</div>
+        <hr>
+        <div class="risk-panel-list" id="annotationList">
+          {% for ann in highlight_view.annotations %}
+          <button type="button" class="risk-panel-item" data-annotation-target="{{ ann.id }}" data-dimension="{{ ann.dimension }}">
+            <span class="risk-panel-dot dim-{{ ann.dimension }}"></span>
+            <span class="risk-panel-title">{{ ann.dimension }} / {{ ann.risk_level }}</span>
+            <span class="risk-panel-text">{{ ann.summary }}</span>
+          </button>
+          {% else %}
+          <div class="text-muted">当前专业暂无高亮命中。</div>
+          {% endfor %}
+        </div>
+        {% else %}
+        <div class="text-muted">暂无高亮内容。</div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+{% if pre_review %}
+<script id="annotationPayload" type="application/json">{{ highlight_view.annotations|tojson }}</script>
+{% endif %}
+{% endblock %}

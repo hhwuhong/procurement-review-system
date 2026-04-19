@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="card">
+  <div class="card-header">采购管理员分派评审员</div>
+  <div class="card-body">
+    <div class="mb-3 text-muted">{{ project.display_name }} / {{ project.project_code }}</div>
+    {% if latest_pre_review %}
+    <div class="alert alert-light">
+      <div><strong>AI 初审状态：</strong>{{ latest_pre_review.status }}</div>
+      <div class="mt-1">{{ latest_pre_review.summary or '暂无摘要' }}</div>
+      {% if pre_review_context %}
+      <div class="mt-2 small">
+        财务 {{ pre_review_context.issue_stats.finance }} 条 / 法规 {{ pre_review_context.issue_stats.legal }} 条 / 审计 {{ pre_review_context.issue_stats.audit }} 条 / 高风险 {{ pre_review_context.issue_stats.high }} 条
+      </div>
+      <div class="mt-2">
+        <a href="{{ url_for('projects.ai_pre_review_result', project_id=project.id) }}" class="btn btn-sm btn-outline-primary">查看 AI 初审结果</a>
+        <a href="{{ url_for('projects.ai_pre_review_document', project_id=project.id) }}" class="btn btn-sm btn-outline-secondary">查看带高亮文件</a>
+      </div>
+      {% endif %}
+    </div>
+    {% else %}
+    <div class="alert alert-warning">当前项目尚未完成 AI 初步评审，不能分派。</div>
+    {% endif %}
+    <form method="post" class="row g-3">
+      <div class="col-md-4">
+        <label class="form-label">财务评审员</label>
+        <select name="finance_reviewer" class="form-select" required>
+          <option value="">请选择</option>
+          {% for user in finance_users %}
+          <option value="{{ user.id }}" {% if existing.get('finance_reviewer') and existing.get('finance_reviewer').reviewer_id == user.id %}selected{% endif %}>{{ user.full_name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-md-4">
+        <label class="form-label">法规评审员</label>
+        <select name="legal_reviewer" class="form-select" required>
+          <option value="">请选择</option>
+          {% for user in legal_users %}
+          <option value="{{ user.id }}" {% if existing.get('legal_reviewer') and existing.get('legal_reviewer').reviewer_id == user.id %}selected{% endif %}>{{ user.full_name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-md-4">
+        <label class="form-label">审计评审员</label>
+        <select name="audit_reviewer" class="form-select" required>
+          <option value="">请选择</option>
+          {% for user in audit_users %}
+          <option value="{{ user.id }}" {% if existing.get('audit_reviewer') and existing.get('audit_reviewer').reviewer_id == user.id %}selected{% endif %}>{{ user.full_name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-12">
+        <label class="form-label">备注</label>
+        <textarea name="remarks" class="form-control" rows="3"></textarea>
+      </div>
+      <div class="col-12">
+        <button class="btn btn-primary">保存分派</button>
+        <a href="{{ url_for('projects.project_detail', project_id=project.id) }}" class="btn btn-outline-secondary">返回详情</a>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}

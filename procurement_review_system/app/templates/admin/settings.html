@@ -10,9 +10,13 @@
           <tr><th>数据库 URI</th><td>{{ config_info.database_uri }}</td></tr>
           <tr><th>上传目录</th><td>{{ config_info.upload_dir }}</td></tr>
           <tr><th>模型名称</th><td>{{ config_info.llm_model or '未配置' }}</td></tr>
-          <tr><th>Base URL 已配置</th><td>{{ config_info.llm_base_url_configured }}</td></tr>
-          <tr><th>Mock 演示模式</th><td>{{ config_info.llm_mock_enabled }}</td></tr>
-          <tr><th>超时时间</th><td>{{ config_info.timeout }} 秒</td></tr>
+          <tr><th>大模型 Base URL</th><td>{{ config_info.llm_base_url }}</td></tr>
+          <tr><th>数据库启用配置</th><td>{{ config_info.db_active_llm_config }}</td></tr>
+          <tr><th>密钥存储方式</th><td>{{ config_info.llm_storage_mode }}</td></tr>
+          <tr><th>AI 预审自动触发</th><td>{{ config_info.ai_pre_review_auto }}</td></tr>
+          <tr><th>简道云启用</th><td>{{ config_info.jdy_enabled }}</td></tr>
+          <tr><th>简道云 Base URL</th><td>{{ config_info.jdy_base_url }}</td></tr>
+          <tr><th>超时时间</th><td>{{ config_info.timeout }}{% if config_info.timeout != '-' %} 秒{% endif %}</td></tr>
           <tr><th>Temperature</th><td>{{ config_info.temperature }}</td></tr>
         </table>
       </div>

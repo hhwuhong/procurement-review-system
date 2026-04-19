@@ -1,32 +1,82 @@
 # 采购文件智能评审系统
 
-一个基于 `Python + Flask + SQLAlchemy + Jinja2 + Bootstrap 5` 的服务端渲染系统，用于完成采购项目管理、文件上传、文档解析、智能评审、整改反馈、复审对比、日志留痕、导出，以及新增的“在线标注查看”和“合规点逐项审查”能力。系统默认使用 SQLite，不依赖任何外部业务系统接口。
+一个基于 `Python + Flask + SQLAlchemy + Jinja2 + Bootstrap 5` 的服务端渲染系统。当前版本在保留原有 AI 辅助评审、合规点、高亮标注能力的基础上，已支持“项目数据接入 + 三类采购项目管理 + AI 初步预审 + 人工评审流转”主流程。
 
-## 1. 技术栈
+## 1. 技术栈与约束
 
-- Python 3.11+
-- Flask Blueprint
-- Flask-SQLAlchemy / SQLAlchemy
-- Jinja2 + Bootstrap 5
-- SQLite（默认）/ MySQL（可切换）
-- python-docx / pdfplumber / openpyxl
-- OpenAI 风格兼容 LLM API
+- Python + Flask + SQLAlchemy + Jinja2 + Bootstrap 5
+- Flask Blueprint + service 分层
+- SQLite 默认数据库，可切换 MySQL
+- 配置文件使用 `config.ini`
+- 不做前后端分离
+- 不接入其他外部系统
+- 为后续简道云接口接入预留配置项和适配层
 
-## 2. 新增能力概览
+## 2. 本次新增能力
 
-本次增量开发保留原有主流程，并新增两类核心能力：
+### 2.1 项目数据接入
 
-- 采购文件在线查看与风险高亮标注
-  - 支持 `doc/docx/pdf` 在线解析与正文展示
-  - 评审问题入库时保存原文片段、偏移量、段落序号、页码、锚文本、颜色
-  - 在正文中以不同颜色高亮财务、审计、法规风险
-  - 支持高亮详情面板、维度筛选、高亮开关、上一条/下一条跳转、右侧风险定位
-  - 支持按评审批次切换查看不同版本文件对应的高亮结果
-- 合规点表格配置与逐项 AI 审查
-  - 新增合规点管理后台
-  - 支持列表、增删改、启停、排序、筛选、Excel 导入、模板下载
-  - AI 评审时自动加载启用且适用的合规点，逐项返回审查结论
-  - 每个评审批次可查看和导出合规点审查结果 Excel
+- 手动录入项目
+- Excel 批量导入项目
+- 简道云同步占位入口与服务适配层
+
+### 2.2 三类采购项目
+
+- 库内供应商：`internal_supplier`
+- 公开招标：`public_bidding`
+- 电商采购：`ecommerce`
+
+### 2.3 人工评审主流程
+
+- 采购员发起
+- AI 初步预审
+- 采购管理员查看 AI 结果并分派
+- 财务评审员评审
+- 法规评审员评审
+- 审计评审员评审
+- 采购员修改并重新提交
+- 审计员确认
+- 采购管理员最终确认
+
+### 2.4 AI 辅助能力保留
+
+- AI 初步预审
+- 智能评审
+- 合规点逐项审查
+- 在线高亮查看采购文件
+- 问题清单与合规点结果导出
+
+### 2.5 本次继续新增
+
+- 项目列表支持批量设置状态
+- 管理员支持逻辑删除项目
+- 新增“大模型配置”菜单，仅系统管理员可见
+- 大模型接口配置仅允许通过页面维护并存入数据库
+- 任意时刻只允许一个大模型配置处于启用状态
+- 项目列表支持每页 `10/20/50/100` 条切换
+- 项目列表支持自定义输入每页显示条数，默认回退 `20`
+- 项目列表改为更紧凑的表格布局，长文本悬浮可查看完整内容
+- 项目列表支持项目编号小字号单行显示，超长时自动简化为数字部分
+- 项目列表和项目详情页删除操作改为独立表单提交并带确认弹窗
+- 左侧菜单支持收缩/展开并记住状态
+- 用户管理等页面统一以中文显示角色名称
+
+### 2.6 DashScope 大模型配置
+
+- 系统默认大模型提供方已切换为 `阿里云 DashScope Compatible`
+- 默认模型为 `Qwen3.6`
+- 默认 Base URL 为 `https://coding.dashscope.aliyuncs.com/v1/chat/completions`
+- 请求时直接使用页面填写并保存的原始接口地址
+- API Key 不再从 `config.ini` 或环境变量读取，统一由页面输入后加密存库
+- 历史明文 Key 会在启动时自动迁移为加密存储
+- 鉴权恢复会重新读取数据库中的最新启用配置，并按数据库配置顺序尝试切换可用 Key
+- 请求头统一使用：
+  - `Authorization: Bearer <DASHSCOPE_API_KEY>`
+  - `Content-Type: application/json`
+- 详细部署说明见：
+  - `docs/llm_dashscope_deployment.md`
+- 测试报告见：
+  - `docs/llm_dashscope_test_report.md`
 
 ## 3. 目录结构
 
@@ -45,6 +95,8 @@ procurement_review_system/
     models/
       __init__.py
     prompts/
+      pre_review_system_prompt.txt
+      pre_review_user_prompt.txt
       review_system_prompt.txt
       review_user_prompt.txt
     routes/
@@ -55,103 +107,305 @@ procurement_review_system/
       projects.py
       reviews.py
     services/
+      ai_pre_review_service.py
       annotation_service.py
       auth_service.py
       comparison_service.py
       compliance_service.py
       dashboard_service.py
+      excel_import_service.py
       export_service.py
       file_service.py
+      jdy_sync_service.py
       llm_client.py
+      llm_config_service.py
       log_service.py
       parser_service.py
+      project_import_service.py
       project_service.py
       rectification_service.py
       review_service.py
       schema_service.py
-    static/
-      css/style.css
-      js/main.js
+      workflow_service.py
     templates/
       admin/
-        compliance_form.html
-        compliance_import.html
-        compliance_list.html
-        logs.html
-        settings.html
-        user_form.html
-        users.html
-      auth/login.html
+        llm_config_detail.html
+        llm_config_form.html
+        llm_config_list.html
       dashboard/index.html
-      errors/403.html
-      files/preview.html
       projects/
+        ai_pre_review_document.html
+        ai_pre_review_result.html
+        assign.html
+        audit_confirm.html
         detail.html
+        final_confirm.html
         form.html
+        import_excel.html
+        import_logs.html
+        jdy_sync.html
         list.html
-      rectifications/
-        batch.html
-        issue_detail.html
+        review_form.html
+        revision.html
+        todos.html
+        workflow_logs.html
       reviews/
-        compliance_results.html
         detail.html
         document_view.html
-        report.html
-      base.html
+        compliance_results.html
 ```
 
-## 4. 主要功能
+## 4. 数据模型调整
 
-### 4.1 原有主流程
+### 4.1 项目主表 `projects`
 
-- 用户登录、退出、RBAC
-- 项目创建、编辑、查询、分页
-- 主文件/附件/修订版上传与版本管理
-- 文档解析、文本预览
-- 基于 Prompt 模板的 LLM 智能评审
-- 评审批次与问题清单入库
-- 整改反馈、批量整改
-- 复审对比
+当前项目主表已支持：
+
+- `project_name`
+- `project_code`
+- `procurement_type`
+- `source_type`
+- `category_level1`
+- `applicant`
+- `project_date`
+- `procurement_method`
+- `budget_amount`
+- `department`
+- `approval_ref_no`
+- `current_status`
+- `current_node`
+
+同时保留旧字段用于兼容原有流程，例如：
+
+- `name`
+- `status`
+- `project_category`
+- `operator_name`
+
+### 4.2 新增数据表
+
+- `ai_pre_reviews`
+- `ai_pre_review_items`
+- `project_import_logs`
+- `review_assignments`
+- `review_records`
+- `workflow_logs`
+- `llm_configs`
+- `project_type_internal_supplier_ext`
+- `project_type_public_bidding_ext`
+- `project_type_ecommerce_ext`
+- `jdy_sync_logs`
+
+### 4.3 保留原有 AI 数据表
+
+- `review_batches`
+- `review_issues`
+- `compliance_points`
+- `compliance_review_results`
+
+## 5. 角色与权限
+
+### 5.1 业务角色
+
+- `purchaser`：采购员
+- `purchase_admin`：采购管理员
+- `finance_reviewer`：财务评审员
+- `legal_reviewer`：法规评审员
+- `audit_reviewer`：审计评审员
+- `admin`：系统超级管理员
+
+### 5.2 权限说明
+
+- 采购员：手动创建、Excel 导入、查看自己发起项目、上传修改文件、提交修改完成
+- 采购管理员：查看全部项目、分派评审员、查看所有人工/AI 结果、最终确认
+- 财务评审员：查看分派给自己的财务评审任务并提交意见
+- 法规评审员：查看分派给自己的法规评审任务并提交意见
+- 审计评审员：提交审计评审意见，并执行审计确认
+
+## 6. 流程状态机
+
+系统使用 `current_status` 作为人工流程主状态：
+
+- `draft`：草稿
+- `pending_review`：待评审
+- `ai_pre_reviewing`：AI预审中
+- `ai_pre_review_failed`：AI预审失败
+- `pending_assignment`：待分派
+- `finance_reviewing`：财务评审中
+- `legal_reviewing`：法规评审中
+- `audit_reviewing`：审计评审中
+- `waiting_revision`：待采购员修改
+- `waiting_audit_confirm`：待审计确认
+- `waiting_admin_confirm`：待采购管理员确认
+- `completed`：已完成
+- `rejected`：退回修改
+
+`status` 字段保留为中文展示兼容字段，人工流程以 `current_status/current_node` 为准。
+
+## 7. 批量状态与逻辑删除
+
+### 7.1 批量设置项目状态
+
+- 项目列表页支持勾选多个项目
+- 采购管理员或系统管理员可批量设置状态
+- 支持填写备注
+- 会同步记录 `workflow_logs` 与 `operation_logs`
+
+### 7.2 项目删除
+
+- 当前采用逻辑删除
+- `projects` 表新增：
+  - `is_deleted`
+  - `deleted_at`
+  - `deleted_by`
+- 删除后：
+  - 默认列表、仪表盘、待办、详情不再展示
+  - 关联 AI 初审、人工评审、文件、日志等数据仍保留
+  - 管理员可通过列表筛选查看已删除项目
+- 删除入口：
+  - 项目列表页“更多 -> 删除项目”
+  - 项目详情页“删除项目”
+- 删除链路：
+  - 前端使用独立 `form + POST`
+  - 删除成功后返回项目列表并显示成功提示
+  - 删除失败时显示错误提示，不静默吞掉异常
+  - 同步写入 `workflow_logs` 与 `operation_logs`
+
+### 7.3 项目列表分页条数
+
+- 项目列表页支持自定义输入每页显示条数
+- 后端会校验正整数范围，默认最小 `1`、最大 `500`
+- 非法值会自动回退到默认值 `20`
+- 分页、筛选、每页条数会通过 query string 共同保留
+- 默认每页显示 `20` 条，可在代码中通过 `ProjectService.DEFAULT_PER_PAGE` 调整
+
+## 8. 三类 Excel 导入
+
+### 7.1 导入入口
+
+- 页面路径：项目管理 -> `Excel 导入`
+- 先选择采购类型，再上传对应模板文件
+
+### 7.2 已支持模板
+
+- 库内供应商模板
+- 公开招标模板
+- 电商采购模板
+
+### 7.3 导入能力
+
+- 字段校验
+- 空值容错
+- 日期解析
+- 重复项目识别
+- 导入结果日志
+- 失败明细记录
+- 三类模板下载
+
+## 9. 简道云接口预留
+
+### 8.1 配置项
+
+在 `config.ini` 中新增：
+
+```ini
+[jdy]
+enabled = false
+app_id =
+entry_id =
+api_key =
+api_secret =
+base_url =
+```
+
+### 8.2 占位服务
+
+已新增 `JdySyncService`，包含：
+
+- `fetch_projects()`
+- `fetch_project_detail()`
+- `sync_to_local()`
+
+当前为占位实现，会提示：
+
+`简道云接口暂未配置，当前仅支持手动录入和 Excel 导入`
+
+## 10. 仪表盘与待办
+
+### 9.1 仪表盘
+
+首页已支持：
+
+- 三类采购项目总数卡片
+- 每类项目状态分布
+- 按采购类型、状态、来源、时间区间筛选
+- 三类项目最近列表
+- AI 辅助问题维度分布图
+- AI 预审后的问题数量可在待办和详情页快速查看
+
+### 9.2 我的待办
+
+根据当前登录角色自动展示：
+
+- 采购员：待修改项目、我发起的项目
+- 采购管理员：待评审/待分派、待最终确认
+- 财务评审员：待财务评审任务
+- 法规评审员：待法规评审任务
+- 审计评审员：待审计评审、待审计确认任务
+
+## 11. AI 初步预审与在线查看
+
+当前支持 AI 初步预审：
+
+- 手动触发：项目详情页“执行 AI 初步评审”
+- 自动触发扩展点：`config.ini` 中 `ai_pre_review_auto = true`
+- AI 必须依据合规点表格执行预审
+- 按财务、法规、审计三个维度输出预审结果
+- 生成采购文件正文高亮和右侧风险面板
+- AI 结果仅作辅助建议，最终结论以人工评审员确认为准
+
+原有 AI 能力仍保留：
+
+- `doc/docx/pdf` 在线查看
+- 风险高亮标注
+- 合规点逐项审查
 - Excel 导出问题清单
-- 统计分析、操作日志、模型调用日志
+- 合规点结果导出
 
-### 4.2 文件在线查看与高亮
+人工评审页面中可直接查看本专业 AI 初审结果、高亮正文和合规点审查结果，最终结论仍以人工评审提交为准。
 
-- `docx` 使用 `python-docx` 解析
-- `doc` 优先使用 macOS 自带 `textutil` 转文本解析
-- `pdf` 使用 `pdfplumber` 提取文本并按页保留页码信息
-- 解析后保存：
-  - `text_content`
-  - `paragraphs_json`
-  - `display_html`
-  - `sections_json`
-- 高亮颜色规则：
-  - 财务：橙色
-  - 审计：蓝色
-  - 法规：红色
-- 点击正文高亮或右侧风险项，可查看：
-  - 所属维度
-  - 风险等级
-  - 问题描述
-  - 依据说明
-  - 修改建议
-  - 是否必须整改
-  - 置信度
+## 12. 大模型配置
 
-### 4.3 合规点管理与审查
+系统管理员可通过左侧菜单“`大模型配置`”维护模型连接参数：
 
-- 新增数据表：
-  - `compliance_points`
-  - `compliance_review_results`
-- 合规点管理仅管理员可维护
-- 经办人和责任部门可查看合规点审查结果
-- 智能评审时会按项目采购方式、项目类别加载适用合规点
-- LLM 输出新增 `compliance_reviews` 数组
-- 批次页面支持查看、筛选、导出合规点审查结果
+- 配置名称
+- 提供方名称
+- 接口地址 `base_url`
+- API Key
+- 模型编码 `model`
+- 是否启用
+- 超时时间
+- temperature
+- 备注
 
-## 5. 从零启动
+使用规则：
 
-### 5.1 创建虚拟环境并安装依赖
+- 列表页不会明文展示 API Key，仅显示脱敏结果
+- 编辑页中 API Key 留空表示沿用原值
+- 启用某条配置时，系统会自动停用其他配置
+- 删除启用中的配置前必须先停用
+- 非系统管理员菜单不可见，直接访问 URL 会返回 403
+
+AI 配置读取优先级：
+
+1. 仅读取数据库中“已启用”的大模型配置
+2. 若数据库不存在启用配置，则提示管理员先在页面中录入并启用配置
+3. API Key 通过页面提交后会使用系统 `SECRET_KEY` 加密存储
+4. 鉴权失败时会重新读取数据库中的最新配置并尝试切换其他数据库配置
+
+## 13. 从零启动
+
+### 13.1 安装依赖
 
 ```bash
 cd procurement_review_system
@@ -160,29 +414,7 @@ source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
-### 5.2 配置 `config.ini`
-
-首次使用可直接保留默认 SQLite 配置。
-
-如需启用大模型，请编辑 `config.ini`：
-
-```ini
-[llm]
-base_url = https://your-openai-compatible-endpoint/v1
-api_key = your-real-api-key
-model = your-model-name
-timeout = 60
-temperature = 0.2
-mock_enabled = true
-```
-
-说明：
-
-- 示例配置文件 `config.example.ini` 不包含真实密钥。
-- 模型配置继续通过 `ini` 文件维护，代码中未硬编码。
-- 若 LLM 未配置且 `mock_enabled = true`，系统会自动走 mock 评审，便于联调全流程。
-
-### 5.3 初始化数据库和示例数据
+### 13.2 初始化数据库
 
 ```bash
 python init_db.py
@@ -191,17 +423,22 @@ python init_db.py
 初始化内容包括：
 
 - 默认角色
-- 默认账号
-- 示例项目
+- 默认用户
+- 3 个示例项目
 - 3 条示例合规点
+- AI 预审流程相关表结构
+- 大模型配置表结构
 
 默认账号：
 
 - 管理员：`admin / Admin@123`
-- 经办人：`operator / Operator@123`
-- 责任部门：`deptuser / Dept@123`
+- 采购员：`purchaser / Purchaser@123`
+- 采购管理员：`purchaseadmin / PurchaseAdmin@123`
+- 财务评审员：`finance / Finance@123`
+- 法规评审员：`legal / Legal@123`
+- 审计评审员：`audit / Audit@123`
 
-### 5.4 启动系统
+### 13.3 启动系统
 
 ```bash
 python app.py
@@ -210,94 +447,38 @@ python app.py
 浏览器访问：
 
 ```text
-http://127.0.0.1:5000
+http://127.0.0.1:5088
 ```
 
-## 6. 合规点 Excel 导入说明
+## 14. 说明与简化点
 
-系统支持管理员通过 Excel 批量导入合规点。
+- `doc` 在线展示依赖 macOS `textutil`
+- 简道云仅预留配置和服务结构，本次不做真实外部联调
+- 多评审角色当前采用“统一项目主状态 + 具体分派记录/评审记录”实现
+- AI 预审默认手动触发，便于导入和批量建项时避免阻塞；已预留自动触发开关
+- AI 预审结果与人工评审记录分开保存，保留 AI 原始建议，不覆盖人工最终意见
+- 大模型配置表使用系统 `SECRET_KEY` 对 API Key 加密存储，页面和日志中仅展示脱敏结果
+- 左侧菜单收缩状态使用浏览器 `localStorage` 保存
+- 旧数据库通过启动时自动补字段兼容，但推荐开发联调时重新执行 `init_db.py`
 
-操作路径：
-
-1. 登录管理员账号
-2. 进入“合规点管理”
-3. 点击“批量导入”
-4. 下载模板并整理 Excel
-5. 上传 Excel 导入
-
-注意事项：
-
-- 初始合规点若来源于附图，请先人工整理为 Excel，再导入系统。
-- 系统不会把附图内容硬编码到代码中。
-- 后续如需 OCR 转表，可在当前结构上继续扩展，但本次未强制实现 OCR 自动建表。
-- 同一 `point_code` 再次导入时会执行更新。
-
-## 7. 文档解析与在线展示说明
-
-- 默认允许上传：`doc, docx, pdf, txt, xlsx`
-- `doc` 在线查看采用简化方案：通过 `textutil` 转文本后生成 HTML 展示
-- `docx` 和 `pdf` 会尽量保留段落结构，便于高亮定位
-- 扫描版 PDF 若无法提取文本，会提示暂不支持 OCR
-- 文件查看页面支持：
-  - 全部高亮 / 仅看财务 / 仅看审计 / 仅看法规
-  - 高亮开关
-  - 上一条 / 下一条风险
-  - 右侧风险面板点击定位
-  - 按评审批次切换版本查看
-
-## 8. Prompt 模板说明
-
-Prompt 模板位于 `app/prompts/`：
-
-- `review_system_prompt.txt`
-- `review_user_prompt.txt`
-
-当前模板已支持：
-
-- 先识别采购文件条款
-- 再结合合规点表格逐项判断
-- 明确区分财务、审计、法规维度
-- 尽量返回原文片段
-- 输出中文合法 JSON
-- 禁止编造法规条文
-- 依据不足时输出“依据不足，建议人工确认”
-
-## 9. 切换数据库
-
-默认使用 SQLite，数据库文件位于 `instance/procurement_review.db`。
-
-如需切换到 MySQL，可修改 `config.ini`：
-
-```ini
-[database]
-uri = mysql+pymysql://root:password@127.0.0.1:3306/procurement_review?charset=utf8mb4
-```
-
-然后重新执行：
-
-```bash
-python init_db.py
-```
-
-## 10. 已知简化点
-
-- 当前未实现 OCR、异步队列、外部系统集成
-- `doc` 在线展示依赖本机可用的 `textutil` 转换能力
-- PDF 当前采用文本解析后 HTML 展示，高亮定位以文本与段落匹配为主
-- 高亮冲突段落初版按主高亮展示，同时在详情中展示关联命中项
-- 旧数据库通过启动时自动补字段兼容，复杂结构变更仍建议重新执行 `init_db.py`
-
-## 11. 验收建议
+## 15. 验收建议
 
 建议按以下路径验证：
 
-1. 登录 `admin`
-2. 查看“合规点管理”，下载模板或导入 Excel
-3. 新建项目或使用示例项目
-4. 上传 `doc/docx/pdf` 文件
-5. 查看解析预览
-6. 发起智能评审
-7. 查看评审结果页
-8. 点击“查看带标注文件”
-9. 查看“合规点结果”并导出 Excel
-10. 提交整改反馈，上传修订版并发起复审
+1. 登录 `purchaseadmin` 或 `admin`
+2. 进入“Excel 导入”下载三类模板
+3. 使用“手动新建项目”创建项目或执行 Excel 导入
+4. 在首页仪表盘查看三类项目数量与状态分布
+5. 上传主采购文件
+6. 在项目详情执行“AI 初步评审”
+7. 查看 AI 初审结果页和带高亮文件页
+8. 采购管理员分派财务、法规、审计评审员
+9. 使用三类评审员账号分别基于 AI 结果提交意见
+10. 使用采购员账号提交修改完成
+11. 使用审计员账号执行审计确认
+12. 使用采购管理员账号执行最终确认
+13. 在项目列表切换每页显示条数，确认分页和筛选条件会一起保留
+14. 在项目列表勾选多个项目执行批量设置状态
+15. 使用 `admin` 账号进入“大模型配置”，新增两条配置并验证只有一条可启用
+16. 停用数据库启用配置后，验证系统会提示先重新在页面中启用可用配置
+15. 从项目列表页或项目详情页删除一个测试项目，确认默认列表和仪表盘中不再出现，且页面会显示删除成功提示

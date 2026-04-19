@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+  <h3 class="h5 mb-0">流程日志</h3>
+  <a href="{{ url_for('projects.project_detail', project_id=project.id) }}" class="btn btn-outline-secondary">返回详情</a>
+</div>
+<div class="card">
+  <div class="table-responsive">
+    <table class="table table-hover align-middle mb-0">
+      <thead>
+        <tr>
+          <th>时间</th>
+          <th>动作</th>
+          <th>状态流转</th>
+          <th>操作人</th>
+          <th>备注</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for item in logs %}
+        <tr>
+          <td>{{ item.created_at.strftime('%Y-%m-%d %H:%M') }}</td>
+          <td>{{ item.action }}</td>
+          <td>{{ status_labels.get(item.from_status, item.from_status or '-') }} -> {{ status_labels.get(item.to_status, item.to_status) }}</td>
+          <td>{{ item.operator_name or '-' }}</td>
+          <td>{{ item.remarks or '-' }}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="5" class="text-center text-muted py-4">暂无流程日志</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

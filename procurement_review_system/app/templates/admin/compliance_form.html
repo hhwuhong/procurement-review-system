@@ -31,7 +31,24 @@
       </div>
       <div class="col-md-4">
         <label class="form-label">适用采购方式</label>
-        <input type="text" name="applicable_procurement_type" class="form-control" value="{{ point.applicable_procurement_type if point else '' }}" placeholder="可填多个，逗号分隔">
+        <div class="border rounded p-3 bg-light">
+          <div class="d-flex flex-wrap gap-3">
+            {% for item in procurement_type_options %}
+            <div class="form-check">
+              <input
+                class="form-check-input"
+                type="checkbox"
+                name="applicable_procurement_type"
+                value="{{ item }}"
+                id="procurementType-{{ loop.index }}"
+                {% if item in selected_procurement_types %}checked{% endif %}
+              >
+              <label class="form-check-label" for="procurementType-{{ loop.index }}">{{ item }}</label>
+            </div>
+            {% endfor %}
+          </div>
+          <div class="form-text mt-2">仅支持这三种标准采购方式，可多选，保存后会统一按标准组合存储。</div>
+        </div>
       </div>
       <div class="col-md-4">
         <label class="form-label">适用项目类别</label>

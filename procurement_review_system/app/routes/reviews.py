@@ -16,9 +16,9 @@ review_bp = Blueprint("reviews", __name__)
 
 @review_bp.route("/project/<int:project_id>/start", methods=["POST"])
 @login_required
-@role_required("admin", "operator")
+@role_required("admin", "purchase_admin", "purchaser")
 def start_review(project_id):
-    project = Project.query.get_or_404(project_id)
+    project = Project.query.filter_by(id=project_id, is_deleted=False).first_or_404()
     review_type = request.form.get("review_type", "初审")
     source_batch_id = request.form.get("source_batch_id", type=int)
     if review_type == "复审":
@@ -72,7 +72,7 @@ def batch_detail(batch_id):
 
 @review_bp.route("/issues/<int:issue_id>", methods=["GET", "POST"])
 @login_required
-@role_required("admin", "operator", "dept_user")
+@role_required("admin", "purchase_admin", "purchaser", "finance_reviewer", "legal_reviewer", "audit_reviewer")
 def issue_detail(issue_id):
     issue = ReviewIssue.query.get_or_404(issue_id)
     if request.method == "POST":
@@ -83,7 +83,6 @@ def issue_detail(issue_id):
                 request.form.get("description", ""),
                 session["user_id"],
             )
-            issue.review_batch.project.status = "待复审"
             db.session.commit()
             LogService.record_operation(g.current_user, "整改反馈", "整改管理", f"提交问题 {issue.issue_no} 整改说明")
             flash("整改反馈已提交。", "success")
@@ -95,7 +94,7 @@ def issue_detail(issue_id):
 
 @review_bp.route("/batch/<int:batch_id>/rectify", methods=["GET", "POST"])
 @login_required
-@role_required("admin", "operator", "dept_user")
+@role_required("admin", "purchase_admin", "purchaser")
 def batch_rectify(batch_id):
     batch = ReviewBatch.query.get_or_404(batch_id)
     if request.method == "POST":
@@ -110,7 +109,6 @@ def batch_rectify(batch_id):
                 except ValueError:
                     continue
         if submitted_count:
-            batch.project.status = "待复审"
             db.session.commit()
         flash("批量整改结果已提交。", "success")
         return redirect(url_for("reviews.batch_detail", batch_id=batch.id))

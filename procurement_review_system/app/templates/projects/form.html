@@ -1,16 +1,44 @@
 {% extends "base.html" %}
 {% block content %}
 <div class="card">
-  <div class="card-header">{{ '编辑项目' if project else '新建项目' }}</div>
+  <div class="card-header">{{ '编辑项目' if project else '手动新建项目' }}</div>
   <div class="card-body">
     <form method="post" class="row g-3">
       <div class="col-md-6">
         <label class="form-label">项目名称</label>
-        <input class="form-control" name="name" value="{{ project.name if project else '' }}" required>
+        <input class="form-control" name="project_name" value="{{ project.project_name if project else '' }}" required>
       </div>
       <div class="col-md-6">
         <label class="form-label">项目编号</label>
         <input class="form-control" name="project_code" value="{{ project.project_code if project else '' }}" required>
+      </div>
+      <div class="col-md-4">
+        <label class="form-label">采购类型</label>
+        <select class="form-select" name="procurement_type" required>
+          {% for key, label in procurement_types.items() %}
+          <option value="{{ key }}" {% if project and project.procurement_type == key %}selected{% elif not project and key == 'public_bidding' %}selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-md-4">
+        <label class="form-label">项目来源</label>
+        <select class="form-select" name="source_type">
+          {% for key, label in source_types.items() %}
+          <option value="{{ key }}" {% if project and project.source_type == key %}selected{% elif not project and key == 'manual' %}selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-md-4">
+        <label class="form-label">一级目录名称</label>
+        <input class="form-control" name="category_level1" value="{{ project.category_level1 if project else '' }}">
+      </div>
+      <div class="col-md-4">
+        <label class="form-label">立项人/经办人</label>
+        <input class="form-control" name="applicant" value="{{ project.applicant if project else '' }}" required>
+      </div>
+      <div class="col-md-4">
+        <label class="form-label">立项时间/申请时间</label>
+        <input class="form-control" type="datetime-local" name="project_date" value="{{ project.project_date.strftime('%Y-%m-%dT%H:%M') if project and project.project_date else '' }}">
       </div>
       <div class="col-md-4">
         <label class="form-label">采购方式</label>
@@ -22,7 +50,7 @@
       </div>
       <div class="col-md-4">
         <label class="form-label">项目类别</label>
-        <input class="form-control" name="project_category" value="{{ project.project_category if project else '' }}" required>
+        <input class="form-control" name="project_category" value="{{ project.project_category if project else '采购项目' }}" required>
       </div>
       <div class="col-md-4">
         <label class="form-label">预算金额</label>
@@ -33,6 +61,10 @@
         <input class="form-control" name="department" value="{{ project.department if project else '' }}" required>
       </div>
       <div class="col-md-4">
+        <label class="form-label">批复文号</label>
+        <input class="form-control" name="approval_ref_no" value="{{ project.approval_ref_no if project else '' }}">
+      </div>
+      <div class="col-md-4">
         <label class="form-label">经办人</label>
         <input class="form-control" name="operator_name" value="{{ project.operator_name if project else '' }}" required>
       </div>
@@ -41,17 +73,44 @@
         <input class="form-control" name="contact_phone" value="{{ project.contact_phone if project else '' }}">
       </div>
       <div class="col-md-4">
-        <label class="form-label">当前状态</label>
-        <select class="form-select" name="status">
-          {% for item in statuses %}
-          <option value="{{ item }}" {% if project and project.status == item %}selected{% endif %}>{{ item }}</option>
-          {% endfor %}
+        <label class="form-label">保存方式</label>
+        <select class="form-select" name="form_action">
+          <option value="submit" selected>提交评审</option>
+          <option value="draft">仅保存草稿</option>
         </select>
       </div>
       <div class="col-12">
         <label class="form-label">项目说明</label>
         <textarea class="form-control" name="description" rows="5">{{ project.description if project else '' }}</textarea>
       </div>
+
+      <div class="col-12"><hr><h6>库内供应商扩展字段</h6></div>
+      <div class="col-md-4"><label class="form-label">供应商库名称</label><input class="form-control" name="supplier_pool_name" value="{{ project.internal_supplier_ext.supplier_pool_name if project and project.internal_supplier_ext else '' }}"></div>
+      <div class="col-md-8"><label class="form-label">备选供应商名称</label><input class="form-control" name="candidate_suppliers" value="{{ project.internal_supplier_ext.candidate_suppliers if project and project.internal_supplier_ext else '' }}"></div>
+      <div class="col-md-4"><label class="form-label">抽取结果</label><input class="form-control" name="selected_result" value="{{ project.internal_supplier_ext.selected_result if project and project.internal_supplier_ext else '' }}"></div>
+      <div class="col-md-4"><label class="form-label">谈判（询价）时间</label><input class="form-control" type="datetime-local" name="negotiation_time" value="{{ project.internal_supplier_ext.negotiation_time.strftime('%Y-%m-%dT%H:%M') if project and project.internal_supplier_ext and project.internal_supplier_ext.negotiation_time else '' }}"></div>
+      <div class="col-md-4"><label class="form-label">验收日期</label><input class="form-control" type="datetime-local" name="acceptance_date" value="{{ project.internal_supplier_ext.acceptance_date.strftime('%Y-%m-%dT%H:%M') if project and project.internal_supplier_ext and project.internal_supplier_ext.acceptance_date else '' }}"></div>
+      <div class="col-md-4"><label class="form-label">合同签订时间</label><input class="form-control" type="datetime-local" name="contract_sign_time" value="{{ project.internal_supplier_ext.contract_sign_time.strftime('%Y-%m-%dT%H:%M') if project and project.internal_supplier_ext and project.internal_supplier_ext.contract_sign_time else '' }}"></div>
+      <div class="col-md-4"><label class="form-label">评审决议</label><input class="form-control" name="review_resolution" value="{{ project.internal_supplier_ext.review_resolution if project and project.internal_supplier_ext else '' }}"></div>
+      <div class="col-md-4"><label class="form-label">验收结论</label><input class="form-control" name="acceptance_result" value="{{ project.internal_supplier_ext.acceptance_result if project and project.internal_supplier_ext else '' }}"></div>
+      <div class="col-12"><label class="form-label">采购内容</label><textarea class="form-control" name="purchase_content" rows="2">{{ project.internal_supplier_ext.purchase_content if project and project.internal_supplier_ext else '' }}</textarea></div>
+
+      <div class="col-12"><hr><h6>公开招标扩展字段</h6></div>
+      <div class="col-md-4"><label class="form-label">标书评审日期</label><input class="form-control" type="datetime-local" name="bid_review_date" value="{{ project.public_bidding_ext.bid_review_date.strftime('%Y-%m-%dT%H:%M') if project and project.public_bidding_ext and project.public_bidding_ext.bid_review_date else '' }}"></div>
+      <div class="col-md-4"><label class="form-label">开标时间</label><input class="form-control" type="datetime-local" name="bid_opening_time" value="{{ project.public_bidding_ext.bid_opening_time.strftime('%Y-%m-%dT%H:%M') if project and project.public_bidding_ext and project.public_bidding_ext.bid_opening_time else '' }}"></div>
+      <div class="col-md-4"><label class="form-label">成交通知书发出日期</label><input class="form-control" type="datetime-local" name="notification_sent_date" value="{{ project.public_bidding_ext.notification_sent_date.strftime('%Y-%m-%dT%H:%M') if project and project.public_bidding_ext and project.public_bidding_ext.notification_sent_date else '' }}"></div>
+      <div class="col-md-4"><label class="form-label">合同签订截止日期</label><input class="form-control" type="datetime-local" name="contract_sign_deadline" value="{{ project.public_bidding_ext.contract_sign_deadline.strftime('%Y-%m-%dT%H:%M') if project and project.public_bidding_ext and project.public_bidding_ext.contract_sign_deadline else '' }}"></div>
+      <div class="col-md-4"><label class="form-label">合同签订时间</label><input class="form-control" type="datetime-local" name="contract_sign_time" value="{{ project.public_bidding_ext.contract_sign_time.strftime('%Y-%m-%dT%H:%M') if project and project.public_bidding_ext and project.public_bidding_ext.contract_sign_time else '' }}"></div>
+      <div class="col-md-4"><label class="form-label">成交供应商</label><input class="form-control" name="winning_supplier" value="{{ project.public_bidding_ext.winning_supplier if project and project.public_bidding_ext else '' }}"></div>
+      <div class="col-12"><label class="form-label">成交金额描述</label><input class="form-control" name="deal_amount_desc" value="{{ project.public_bidding_ext.deal_amount_desc if project and project.public_bidding_ext else '' }}"></div>
+
+      <div class="col-12"><hr><h6>电商采购扩展字段</h6></div>
+      <div class="col-md-4"><label class="form-label">电商申请单编号</label><input class="form-control" name="ecommerce_request_no" value="{{ project.ecommerce_ext.ecommerce_request_no if project and project.ecommerce_ext else '' }}"></div>
+      <div class="col-md-4"><label class="form-label">采购申请日期</label><input class="form-control" type="datetime-local" name="request_date" value="{{ project.ecommerce_ext.request_date.strftime('%Y-%m-%dT%H:%M') if project and project.ecommerce_ext and project.ecommerce_ext.request_date else '' }}"></div>
+      <div class="col-md-4"><label class="form-label">验收完成日期</label><input class="form-control" type="datetime-local" name="acceptance_complete_date" value="{{ project.ecommerce_ext.acceptance_complete_date.strftime('%Y-%m-%dT%H:%M') if project and project.ecommerce_ext and project.ecommerce_ext.acceptance_complete_date else '' }}"></div>
+      <div class="col-md-6"><label class="form-label">总价（元）</label><input class="form-control" name="total_price_yuan" type="number" step="0.01" value="{{ project.ecommerce_ext.total_price_yuan if project and project.ecommerce_ext else '' }}"></div>
+      <div class="col-md-6"><label class="form-label">订单编号</label><input class="form-control" name="order_no" value="{{ project.ecommerce_ext.order_no if project and project.ecommerce_ext else '' }}"></div>
+
       <div class="col-12">
         <button class="btn btn-primary">保存</button>
         <a href="{{ url_for('projects.list_projects') }}" class="btn btn-light">返回</a>

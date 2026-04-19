@@ -1,7 +1,8 @@
 from app import create_app
 from app.extensions import db
-from app.models import CompliancePoint, Role, User, seed_default_roles
+from app.models import CompliancePoint, Project, Role, User, seed_default_roles
 from app.services.project_service import ProjectService
+from app.services.workflow_service import WorkflowService
 
 
 def init_database():
@@ -11,67 +12,119 @@ def init_database():
         db.create_all()
         seed_default_roles()
 
-        admin = User.query.filter_by(username="admin").first()
-        if not admin:
-            admin = User(
-                username="admin",
-                full_name="系统管理员",
-                department="采购办",
-                phone="13800000000",
-                email="admin@example.com",
-                is_active=True,
-            )
-            admin.set_password("Admin@123")
-            admin.roles = Role.query.filter(Role.name.in_(["admin", "operator"])).all()
-            db.session.add(admin)
-            db.session.commit()
+        def ensure_user(username, full_name, role_names, password, department):
+            user = User.query.filter_by(username=username).first()
+            if not user:
+                user = User(
+                    username=username,
+                    full_name=full_name,
+                    department=department,
+                    phone="13800000000",
+                    email=f"{username}@example.com",
+                    is_active=True,
+                )
+                user.set_password(password)
+                user.roles = Role.query.filter(Role.name.in_(role_names)).all()
+                db.session.add(user)
+                db.session.commit()
+            return user
 
-        operator = User.query.filter_by(username="operator").first()
-        if not operator:
-            operator = User(
-                username="operator",
-                full_name="采购经办示例",
-                department="采购办",
-                phone="13900000000",
-                email="operator@example.com",
-                is_active=True,
-            )
-            operator.set_password("Operator@123")
-            operator.roles = Role.query.filter(Role.name.in_(["operator"])).all()
-            db.session.add(operator)
-            db.session.commit()
+        admin = ensure_user("admin", "系统管理员", ["admin", "purchase_admin"], "Admin@123", "采购办")
+        purchaser = ensure_user("purchaser", "采购员示例", ["purchaser"], "Purchaser@123", "采购办")
+        purchase_admin = ensure_user("purchaseadmin", "采购管理员示例", ["purchase_admin"], "PurchaseAdmin@123", "采购办")
+        finance_reviewer = ensure_user("finance", "财务评审员示例", ["finance_reviewer"], "Finance@123", "财务部")
+        legal_reviewer = ensure_user("legal", "法规评审员示例", ["legal_reviewer"], "Legal@123", "法规部")
+        audit_reviewer = ensure_user("audit", "审计评审员示例", ["audit_reviewer"], "Audit@123", "审计部")
 
-        dept_user = User.query.filter_by(username="deptuser").first()
-        if not dept_user:
-            dept_user = User(
-                username="deptuser",
-                full_name="责任部门示例",
-                department="业务部门",
-                phone="13700000000",
-                email="dept@example.com",
-                is_active=True,
-            )
-            dept_user.set_password("Dept@123")
-            dept_user.roles = Role.query.filter(Role.name.in_(["dept_user"])).all()
-            db.session.add(dept_user)
-            db.session.commit()
-
-        if not ProjectService.query_projects({}, 1, 1).items:
-            ProjectService.create_project(
+        if not ProjectService.query_projects({}, 1, 1, user=admin).items:
+            sample_projects = [
                 {
-                    "name": "办公设备采购示例项目",
-                    "project_code": "XM-2026-001",
-                    "procurement_method": "公开招标",
+                    "project_name": "库内供应商办公耗材采购项目",
+                    "project_code": "INT-2026-001",
+                    "procurement_type": "internal_supplier",
+                    "source_type": "manual",
+                    "category_level1": "办公物资",
+                    "applicant": "采购员示例",
+                    "project_date": "2026-04-01 09:00",
+                    "procurement_method": "库内供应商",
                     "project_category": "货物类",
-                    "budget_amount": "500000",
-                    "department": "信息中心",
-                    "operator_name": "采购经办示例",
-                    "contact_phone": "010-88886666",
-                    "description": "用于演示系统主流程的示例采购项目。",
-                    "status": "草稿",
+                    "budget_amount": "18.5",
+                    "department": "综合管理部",
+                    "approval_ref_no": "批复-2026-INT-01",
+                    "operator_name": "采购员示例",
+                    "description": "用于演示库内供应商项目流程。",
+                    "supplier_pool_name": "办公耗材供应商库",
+                    "candidate_suppliers": "供应商A,供应商B,供应商C",
+                    "selected_result": "供应商A",
+                    "negotiation_time": "2026-04-03 10:00",
+                    "acceptance_date": "2026-04-20 10:00",
+                    "review_resolution": "通过",
+                    "acceptance_result": "验收合格",
+                    "contract_sign_time": "2026-04-05 15:00",
+                    "purchase_content": "办公耗材及打印耗材采购",
+                    "form_action": "submit",
                 },
-                operator.id,
-            )
+                {
+                    "project_name": "信息化平台建设公开招标项目",
+                    "project_code": "PUB-2026-001",
+                    "procurement_type": "public_bidding",
+                    "source_type": "excel",
+                    "category_level1": "信息化建设",
+                    "applicant": "采购员示例",
+                    "project_date": "2026-03-18 09:30",
+                    "procurement_method": "公开招标",
+                    "project_category": "服务类",
+                    "budget_amount": "320",
+                    "department": "信息中心",
+                    "approval_ref_no": "批复-2026-PUB-01",
+                    "operator_name": "采购员示例",
+                    "description": "用于演示公开招标项目流程。",
+                    "bid_review_date": "2026-04-08 09:00",
+                    "bid_opening_time": "2026-04-10 09:30",
+                    "notification_sent_date": "2026-04-11 14:00",
+                    "contract_sign_deadline": "2026-04-20 18:00",
+                    "contract_sign_time": "2026-04-18 10:00",
+                    "winning_supplier": "中标供应商甲",
+                    "deal_amount_desc": "成交金额 298 万元，服务费 1.2%",
+                    "form_action": "submit",
+                },
+                {
+                    "project_name": "电商平台零星设备采购项目",
+                    "project_code": "EC-2026-001",
+                    "procurement_type": "ecommerce",
+                    "source_type": "excel",
+                    "applicant": "采购员示例",
+                    "project_date": "2026-04-12 16:20",
+                    "procurement_method": "电商采购",
+                    "project_category": "货物类",
+                    "budget_amount": "15800",
+                    "department": "后勤保障部",
+                    "operator_name": "采购员示例",
+                    "description": "用于演示电商采购项目流程。",
+                    "ecommerce_request_no": "ECREQ-2026-001",
+                    "request_date": "2026-04-12 16:20",
+                    "acceptance_complete_date": "2026-04-15 10:30",
+                    "total_price_yuan": "15800",
+                    "order_no": "ORDER-20260412-01",
+                    "form_action": "submit",
+                },
+            ]
+            for data in sample_projects:
+                project = ProjectService.create_project(data, purchaser.id, source_type=data["source_type"])
+                WorkflowService.initialize_project(project, purchaser, "初始化示例项目")
+            sample_first = Project.query.filter_by(project_code="INT-2026-001").first()
+            if sample_first:
+                WorkflowService.submit_for_assignment(sample_first, purchase_admin, "进入分派")
+                WorkflowService.assign_reviewers(
+                    sample_first,
+                    purchase_admin,
+                    {
+                        "finance_reviewer": finance_reviewer,
+                        "legal_reviewer": legal_reviewer,
+                        "audit_reviewer": audit_reviewer,
+                    },
+                    "初始化分派示例",
+                )
 
         sample_points = [
             {
@@ -135,6 +188,11 @@ def init_database():
         db.session.commit()
         print("数据库初始化完成。")
         print("管理员账号：admin / Admin@123")
+        print("采购员账号：purchaser / Purchaser@123")
+        print("采购管理员账号：purchaseadmin / PurchaseAdmin@123")
+        print("财务评审员账号：finance / Finance@123")
+        print("法规评审员账号：legal / Legal@123")
+        print("审计评审员账号：audit / Audit@123")
 
 
 if __name__ == "__main__":

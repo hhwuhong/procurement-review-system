@@ -11,16 +11,28 @@
 <body>
   <div class="app-shell">
     {% if session.get('user_id') %}
-    <aside class="sidebar">
-      <div class="sidebar-brand">{{ config.APP_NAME }}</div>
+    {% set current_endpoint = request.endpoint or '' %}
+    <aside class="sidebar" id="appSidebar">
+      <div class="sidebar-header">
+        <div class="sidebar-brand">{{ config.APP_NAME }}</div>
+        <button class="btn btn-sm btn-outline-light sidebar-toggle" type="button" id="sidebarToggle" title="收缩/展开菜单">
+          <i class="bi bi-layout-sidebar-inset"></i>
+        </button>
+      </div>
       <nav class="nav flex-column">
-        <a class="nav-link" href="{{ url_for('dashboard.index') }}"><i class="bi bi-speedometer2"></i> 首页仪表盘</a>
-        <a class="nav-link" href="{{ url_for('projects.list_projects') }}"><i class="bi bi-folder2-open"></i> 项目管理</a>
+        <a class="nav-link {% if current_endpoint.startswith('dashboard.index') %}active{% endif %}" href="{{ url_for('dashboard.index') }}"><i class="bi bi-speedometer2"></i><span class="nav-label">首页仪表盘</span></a>
+        <a class="nav-link {% if current_endpoint.startswith('dashboard.my_todos') %}active{% endif %}" href="{{ url_for('dashboard.my_todos') }}"><i class="bi bi-list-task"></i><span class="nav-label">我的待办</span></a>
+        <a class="nav-link {% if current_endpoint.startswith('projects.') %}active{% endif %}" href="{{ url_for('projects.list_projects') }}"><i class="bi bi-folder2-open"></i><span class="nav-label">项目管理</span></a>
+        {% if g.current_user and (g.current_user.has_role('admin') or g.current_user.has_role('purchase_admin') or g.current_user.has_role('purchaser')) %}
+        <a class="nav-link {% if current_endpoint == 'projects.import_excel' %}active{% endif %}" href="{{ url_for('projects.import_excel') }}"><i class="bi bi-file-earmark-arrow-up"></i><span class="nav-label">Excel 导入</span></a>
+        <a class="nav-link {% if current_endpoint == 'projects.jdy_sync' %}active{% endif %}" href="{{ url_for('projects.jdy_sync') }}"><i class="bi bi-cloud-arrow-down"></i><span class="nav-label">简道云同步</span></a>
+        {% endif %}
         {% if g.current_user and g.current_user.has_role('admin') %}
-        <a class="nav-link" href="{{ url_for('admin.compliance_points') }}"><i class="bi bi-list-check"></i> 合规点管理</a>
-        <a class="nav-link" href="{{ url_for('admin.user_list') }}"><i class="bi bi-people"></i> 用户管理</a>
-        <a class="nav-link" href="{{ url_for('admin.logs') }}"><i class="bi bi-journal-text"></i> 日志中心</a>
-        <a class="nav-link" href="{{ url_for('admin.settings') }}"><i class="bi bi-sliders"></i> 系统配置</a>
+        <a class="nav-link {% if current_endpoint.startswith('admin.llm_config') %}active{% endif %}" href="{{ url_for('admin.llm_configs') }}"><i class="bi bi-cpu"></i><span class="nav-label">大模型配置</span></a>
+        <a class="nav-link {% if current_endpoint.startswith('admin.compliance_point') or current_endpoint == 'admin.compliance_points' %}active{% endif %}" href="{{ url_for('admin.compliance_points') }}"><i class="bi bi-list-check"></i><span class="nav-label">合规点管理</span></a>
+        <a class="nav-link {% if current_endpoint.startswith('admin.user_') or current_endpoint == 'admin.user_list' %}active{% endif %}" href="{{ url_for('admin.user_list') }}"><i class="bi bi-people"></i><span class="nav-label">用户管理</span></a>
+        <a class="nav-link {% if current_endpoint == 'admin.logs' %}active{% endif %}" href="{{ url_for('admin.logs') }}"><i class="bi bi-journal-text"></i><span class="nav-label">日志中心</span></a>
+        <a class="nav-link {% if current_endpoint == 'admin.settings' %}active{% endif %}" href="{{ url_for('admin.settings') }}"><i class="bi bi-sliders"></i><span class="nav-label">系统配置</span></a>
         {% endif %}
       </nav>
     </aside>

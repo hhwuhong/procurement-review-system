@@ -3,6 +3,7 @@ from __future__ import annotations
 import html
 import json
 import re
+from typing import Optional
 
 from app.models import ParsedDocument
 from app.utils.constants import HIGHLIGHT_COLOR_MAP
@@ -79,9 +80,9 @@ class AnnotationService:
     def _issue_to_dict(cls, issue) -> dict:
         return {
             "id": issue.id,
-            "issue_no": issue.issue_no,
-            "dimension": issue.dimension,
-            "section": issue.section,
+            "issue_no": getattr(issue, "issue_no", None) or str(issue.id),
+            "dimension": getattr(issue, "dimension", "通用"),
+            "section": getattr(issue, "section", ""),
             "source_text": issue.source_text or "",
             "problem": issue.problem,
             "risk_level": issue.risk_level,
@@ -194,7 +195,7 @@ class AnnotationService:
         )[0]
 
     @classmethod
-    def _find_exact(cls, full_text: str, paragraphs: list[dict], text: str) -> dict | None:
+    def _find_exact(cls, full_text: str, paragraphs: list[dict], text: str) -> Optional[dict]:
         if not text:
             return None
         needle = text.strip()
@@ -212,7 +213,7 @@ class AnnotationService:
         }
 
     @classmethod
-    def _find_paragraph_match(cls, paragraphs: list[dict], text: str) -> dict | None:
+    def _find_paragraph_match(cls, paragraphs: list[dict], text: str) -> Optional[dict]:
         if not text:
             return None
         normalized_text = cls._normalize_space(text)
@@ -229,7 +230,7 @@ class AnnotationService:
         return None
 
     @classmethod
-    def _find_by_keywords(cls, paragraphs: list[dict], text: str) -> dict | None:
+    def _find_by_keywords(cls, paragraphs: list[dict], text: str) -> Optional[dict]:
         tokens = [item for item in re.split(r"[\s,，。；;：:、]+", text) if len(item) >= 3]
         tokens = sorted(set(tokens), key=len, reverse=True)[:5]
         if not tokens:
@@ -256,7 +257,7 @@ class AnnotationService:
         return re.sub(r"\s+", "", text or "")
 
     @staticmethod
-    def _match_paragraph(paragraphs: list[dict], start_offset: int, end_offset: int) -> dict | None:
+    def _match_paragraph(paragraphs: list[dict], start_offset: int, end_offset: int) -> Optional[dict]:
         for paragraph in paragraphs:
             if paragraph["start_offset"] <= start_offset < paragraph["end_offset"]:
                 return paragraph
