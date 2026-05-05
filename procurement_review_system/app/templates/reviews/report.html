@@ -2,90 +2,46 @@
 {% block content %}
 <div class="d-flex justify-content-between align-items-center mb-3">
   <div>
-    <h3 class="h5 mb-1">综合评审报告</h3>
-    <div class="text-muted">{{ batch.project.name }} / {{ batch.batch_no }} / {{ batch.review_type }}</div>
+    <h1 class="h5 mb-1">评审报告</h1>
+    <div class="text-muted">{{ batch.project.display_name }} / {{ batch.batch_no }}</div>
   </div>
-  <div>
-    <button class="btn btn-outline-secondary" onclick="window.print()">打印当前页面</button>
-    <a href="{{ url_for('reviews.export_batch', batch_id=batch.id) }}" class="btn btn-success">导出 Excel</a>
+  <div class="d-flex flex-wrap gap-2">
+    <a href="{{ url_for('reviews.batch_detail', batch_id=batch.id) }}" class="btn btn-outline-secondary">返回清单</a>
+    <a href="{{ url_for('reviews.export_batch', batch_id=batch.id) }}" class="btn btn-outline-success">导出 Excel</a>
+    <button class="btn btn-outline-secondary" onclick="window.print()">打印</button>
   </div>
 </div>
 
 <div class="card mb-3">
-  <div class="card-header">项目基本信息</div>
   <div class="card-body">
-    <div class="row g-3">
-      <div class="col-md-6"><strong>项目名称：</strong>{{ batch.project.name }}</div>
-      <div class="col-md-6"><strong>项目编号：</strong>{{ batch.project.project_code }}</div>
-      <div class="col-md-4"><strong>采购方式：</strong>{{ batch.project.procurement_method }}</div>
-      <div class="col-md-4"><strong>项目类别：</strong>{{ batch.project.project_category }}</div>
-      <div class="col-md-4"><strong>申报部门：</strong>{{ batch.project.department }}</div>
-      <div class="col-md-4"><strong>经办人：</strong>{{ batch.project.operator_name }}</div>
-      <div class="col-md-4"><strong>联系电话：</strong>{{ batch.project.contact_phone or '暂无' }}</div>
-      <div class="col-md-4"><strong>当前状态：</strong>{{ batch.project.status }}</div>
-    </div>
-  </div>
-</div>
-
-<div class="row g-3 mb-3">
-  <div class="col-lg-6">
-    <div class="card h-100">
-      <div class="card-header">综合结论</div>
-      <div class="card-body">{{ batch.summary|nl2br }}</div>
-    </div>
-  </div>
-  <div class="col-lg-3">
-    <div class="card h-100">
-      <div class="card-header">风险等级统计</div>
-      <div class="card-body">
-        <div class="mb-2">高风险：<span class="risk risk-高">{{ risk_stats['高'] }}</span></div>
-        <div class="mb-2">中风险：<span class="risk risk-中">{{ risk_stats['中'] }}</span></div>
-        <div>低风险：<span class="risk risk-低">{{ risk_stats['低'] }}</span></div>
-      </div>
-    </div>
-  </div>
-  <div class="col-lg-3">
-    <div class="card h-100">
-      <div class="card-header">整改状态汇总</div>
-      <div class="card-body">
-        <div class="mb-2">已反馈：{{ rectification_stats['已反馈'] }}</div>
-        <div>未反馈：{{ rectification_stats['未反馈'] }}</div>
-      </div>
-    </div>
+    <div class="fw-semibold mb-2">总体意见</div>
+    <div>{{ batch.summary|default('暂无综合结论', true)|nl2br }}</div>
   </div>
 </div>
 
 <div class="card">
-  <div class="card-header">问题清单</div>
+  <div class="card-header">需修改内容</div>
   <div class="table-responsive">
     <table class="table table-bordered align-middle mb-0">
       <thead>
         <tr>
-          <th>问题编号</th>
-          <th>维度</th>
-          <th>章节</th>
-          <th>问题描述</th>
-          <th>风险等级</th>
-          <th>依据说明</th>
+          <th>需修改段落</th>
+          <th>对应合规点</th>
           <th>修改建议</th>
-          <th>整改状态</th>
+          <th>反馈状态</th>
         </tr>
       </thead>
       <tbody>
         {% for issue in batch.issues %}
         {% set latest_rectification = issue.rectifications[-1] if issue.rectifications else None %}
         <tr>
-          <td>{{ issue.issue_no }}</td>
-          <td>{{ issue.dimension }}</td>
-          <td>{{ issue.section }}</td>
-          <td>{{ issue.problem }}</td>
-          <td><span class="risk risk-{{ issue.risk_level }}">{{ issue.risk_level }}</span></td>
-          <td>{{ issue.basis }}</td>
-          <td>{{ issue.suggestion }}</td>
+          <td>{{ issue.source_text or issue.section or issue.anchor_text or '-' }}</td>
+          <td>{{ issue.dimension }} / {{ issue.issue_no }}</td>
+          <td>{{ issue.suggestion or issue.problem or '-' }}</td>
           <td>{{ latest_rectification.status if latest_rectification else '未反馈' }}</td>
         </tr>
         {% else %}
-        <tr><td colspan="8" class="text-center text-muted py-4">暂无问题记录</td></tr>
+        <tr><td colspan="4" class="text-center text-muted py-4">暂无需修改内容</td></tr>
         {% endfor %}
       </tbody>
     </table>

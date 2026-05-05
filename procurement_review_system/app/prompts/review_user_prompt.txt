@@ -16,8 +16,10 @@
 1. 先给出综合结论 summary。
 2. issues 用于输出具体风险和注意事项，尽量返回精确的 source_text。
 3. compliance_reviews 必须对上方每个合规点逐项给出结果，不能漏项。
-4. 不得编造法律法规名称或条文，依据不足时写“依据不足，建议人工确认”。
-5. 输出必须为中文、合法 JSON。
+4. compliance_reviews.conclusion 仅允许：符合要求、建议修改、建议补充、需人工确认。
+5. 判定边界：已明确覆盖且未发现问题为“符合要求”；已有条款但需调整为“建议修改”；未覆盖合规点为“建议补充”；证据不足或需结合外部材料判断为“需人工确认”。
+6. 不得编造法律法规名称或条文，依据不足时写“依据不足，建议人工确认”。
+7. 输出必须为中文、合法 JSON。
 
 请返回：
 {{
@@ -29,7 +31,6 @@
       "section": "章节名称",
       "source_text": "引用的原文片段",
       "problem": "问题描述",
-      "risk_level": "高",
       "basis": "判断依据；若依据不足请写：依据不足，建议人工确认",
       "suggestion": "修改建议",
       "required_fix": true,
@@ -43,9 +44,8 @@
       "dimension": "法规",
       "matched": true,
       "source_text": "引用的原文片段",
-      "conclusion": "不通过",
+      "conclusion": "建议修改",
       "problem": "存在排他性资格条件",
-      "risk_level": "高",
       "basis": "判断依据；若依据不足请写：依据不足，建议人工确认",
       "suggestion": "修改建议",
       "required_fix": true,

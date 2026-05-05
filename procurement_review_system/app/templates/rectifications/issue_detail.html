@@ -10,7 +10,6 @@
         <div class="mb-2"><strong>所在章节：</strong>{{ issue.section }}</div>
         <div class="mb-2"><strong>问题描述：</strong>{{ issue.problem }}</div>
         <div class="mb-2"><strong>原文摘录：</strong><div class="text-muted mt-1">{{ issue.source_text or '无' }}</div></div>
-        <div class="mb-2"><strong>风险等级：</strong><span class="risk risk-{{ issue.risk_level }}">{{ issue.risk_level }}</span></div>
         <div class="mb-2"><strong>判断依据：</strong>{{ issue.basis|nl2br }}</div>
         <div class="mb-2"><strong>修改建议：</strong>{{ issue.suggestion|nl2br }}</div>
       </div>

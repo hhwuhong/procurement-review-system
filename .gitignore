@@ -11,6 +11,7 @@ procurement_review_system/.venv/
 procurement_review_system/instance/
 procurement_review_system/logs/
 procurement_review_system/uploads/
+procurement_review_system/verification-flask-ui/
 
 .idea/
 .vscode/

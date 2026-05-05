@@ -53,7 +53,7 @@ class AiPreReviewServiceTests(unittest.TestCase):
                     "dimension": "财务",
                     "matched": True,
                     "source_text": "付款条款原文",
-                    "conclusion": "存疑",
+                    "conclusion": "需人工确认",
                     "problem": "付款节点不清",
                     "risk_level": "中",
                     "basis": "依据不足，建议人工确认",
@@ -68,7 +68,7 @@ class AiPreReviewServiceTests(unittest.TestCase):
 
         self.assertEqual(len(completed["compliance_reviews"]), 2)
         law_item = next(item for item in completed["compliance_reviews"] if item["point_code"] == "LAW-001")
-        self.assertEqual(law_item["conclusion"], "未提及")
+        self.assertEqual(law_item["conclusion"], "需人工确认")
         self.assertFalse(law_item["matched"])
         self.assertEqual(law_item["confidence"], 0.0)
 

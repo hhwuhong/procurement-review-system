@@ -3,7 +3,6 @@
 <div class="d-flex justify-content-between align-items-center mb-3">
   <div>
     <h3 class="h5 mb-1">{{ config_item.name }}</h3>
-    <div class="text-muted">查看数据库中的大模型配置详情、加密密钥状态与当前启用状态。</div>
   </div>
   <div class="d-flex gap-2">
     <a href="{{ url_for('admin.llm_config_edit', config_id=config_item.id) }}" class="btn btn-primary">编辑配置</a>
@@ -40,9 +39,6 @@
           {% else %}
           <span class="badge text-bg-secondary">当前未启用</span>
           {% endif %}
-        </div>
-        <div class="small text-muted mb-3">
-          启用某条配置后，系统会自动停用其他大模型配置，并仅使用该数据库配置进行 AI 初审与评审调用。
         </div>
         <table class="table mb-0">
           <tr><th style="width: 120px;">创建时间</th><td>{{ config_item.created_at.strftime('%Y-%m-%d %H:%M') if config_item.created_at else '-' }}</td></tr>

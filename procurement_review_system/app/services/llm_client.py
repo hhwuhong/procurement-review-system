@@ -940,23 +940,23 @@ class LLMClient:
             )
 
         for point in compliance_points:
-            conclusion = "通过"
+            conclusion = "符合要求"
             problem = "未发现明显偏离该合规点要求的表述。"
             matched = False
             risk_level = point.get("risk_level_default", "中")
             source_text = snippets[0]["source_text"]
             if point["dimension"] == "法规" and any(keyword in user_prompt for keyword in ["资格", "资质", "品牌", "供应商"]):
-                conclusion = "不通过"
+                conclusion = "建议修改"
                 matched = True
                 risk_level = "高"
                 problem = "资格或限制性条款存在倾向性风险。"
             elif point["dimension"] == "财务" and any(keyword in user_prompt for keyword in ["保证金", "付款", "预算", "结算"]):
-                conclusion = "存疑"
+                conclusion = "建议修改"
                 matched = True
                 risk_level = "中"
                 problem = "财务约束条款存在表述不清，需要补充明确。"
             elif point["dimension"] == "审计" and any(keyword in user_prompt for keyword in ["验收", "审计", "档案", "发票"]):
-                conclusion = "存疑"
+                conclusion = "建议修改"
                 matched = True
                 risk_level = "中"
                 problem = "审计留痕和验收资料要求可能不完整。"
@@ -973,8 +973,8 @@ class LLMClient:
                     "risk_level": risk_level,
                     "basis": point.get("basis_reference") or "依据不足，建议人工确认",
                     "suggestion": point.get("prompt_hint") or "建议结合制度要求进一步人工核验并优化表述。",
-                    "required_fix": conclusion in {"不通过", "存疑"},
-                    "confidence": 0.72 if conclusion == "通过" else 0.83,
+                    "required_fix": conclusion in {"建议修改", "建议补充"},
+                    "confidence": 0.72 if conclusion == "符合要求" else 0.83,
                 }
             )
 
@@ -1021,7 +1021,7 @@ class LLMClient:
                         "dimension": "财务",
                         "matched": True,
                         "source_text": snippets[0]["source_text"],
-                        "conclusion": "存疑",
+                        "conclusion": "建议修改",
                         "problem": base_item["problem"],
                         "risk_level": "中",
                         "basis": base_item["basis"],
@@ -1047,7 +1047,7 @@ class LLMClient:
                         "dimension": "法规",
                         "matched": True,
                         "source_text": snippets[min(1, len(snippets) - 1)]["source_text"],
-                        "conclusion": "不通过",
+                        "conclusion": "建议修改",
                         "problem": base_item["problem"],
                         "risk_level": "高",
                         "basis": base_item["basis"],
@@ -1073,7 +1073,7 @@ class LLMClient:
                         "dimension": "审计",
                         "matched": True,
                         "source_text": snippets[min(2, len(snippets) - 1)]["source_text"],
-                        "conclusion": "存疑",
+                        "conclusion": "建议修改",
                         "problem": base_item["problem"],
                         "risk_level": "中",
                         "basis": base_item["basis"],
@@ -1090,12 +1090,12 @@ class LLMClient:
                         "dimension": point.get("dimension", "法规"),
                         "matched": False,
                         "source_text": "",
-                        "conclusion": "未提及",
-                        "problem": "当前文本未明确覆盖该合规点，建议人工确认。",
+                        "conclusion": "建议补充",
+                        "problem": "当前文本未明确覆盖该合规点，建议补充相关条款并由人工确认。",
                         "risk_level": point.get("risk_level_default", "中"),
                         "basis": point.get("basis_reference") or "依据不足，建议人工确认",
-                        "suggestion": point.get("prompt_hint") or "建议人工核查。",
-                        "required_fix": False,
+                        "suggestion": point.get("prompt_hint") or "建议补充覆盖该合规点的条款。",
+                        "required_fix": True,
                         "confidence": 0.65,
                     }
                 )

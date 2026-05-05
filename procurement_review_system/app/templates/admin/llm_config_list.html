@@ -3,7 +3,6 @@
 <div class="d-flex justify-content-between align-items-center mb-3">
   <div>
     <h3 class="h5 mb-1">大模型配置</h3>
-    <div class="text-muted">维护系统调用大模型所需的接口地址、模型编码与加密保存的 API Key。</div>
   </div>
   <a href="{{ url_for('admin.llm_config_create') }}" class="btn btn-primary">新增配置</a>
 </div>
@@ -18,7 +17,6 @@
       <span class="text-warning">无</span>
       {% endif %}
     </div>
-    <div class="small text-muted">若启用新配置，系统会自动停用其他配置；系统仅使用数据库中已启用且加密保存的配置。</div>
   </div>
 </div>
 

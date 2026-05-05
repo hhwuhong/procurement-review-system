@@ -4,11 +4,20 @@ from app.extensions import db
 from app.models import ComplianceReviewResult, Project, ReviewBatch, ReviewIssue
 from app.services.annotation_service import AnnotationService
 from app.services.export_service import ExportService
+from app.services.local_document_viewer_service import LocalDocumentViewerService
 from app.services.log_service import LogService
 from app.services.rectification_service import RectificationService
 from app.services.review_service import ReviewService
 from app.utils.auth import login_required, role_required
-from app.utils.constants import COMPLIANCE_CONCLUSIONS, RECTIFICATION_STATUSES, REVIEW_DIMENSIONS, RISK_LEVELS
+from app.utils.constants import (
+    COMPLIANCE_CONCLUSION_HELP,
+    COMPLIANCE_CONCLUSION_LABELS,
+    COMPLIANCE_CONCLUSIONS,
+    RECTIFICATION_STATUSES,
+    REVIEW_DIMENSIONS,
+    RISK_LEVELS,
+    resolve_compliance_conclusion_filter,
+)
 
 
 review_bp = Blueprint("reviews", __name__)
@@ -133,12 +142,22 @@ def export_batch(batch_id):
 def batch_document_view(batch_id):
     batch = ReviewBatch.query.get_or_404(batch_id)
     file_record = batch.project_file
+    ReviewService().ensure_parsed(file_record)
     preview = ReviewService.preview_parsed_document(file_record)
     if not preview:
         flash("该批次关联文件尚未解析。", "warning")
         return redirect(url_for("reviews.batch_detail", batch_id=batch.id))
 
     highlight_view = AnnotationService.build_highlight_view(file_record.parsed_document, batch.issues)
+    local_view_result = None
+    if request.args.get("open_local", "1") != "0":
+        local_docx = LocalDocumentViewerService.build_highlight_docx(
+            file_record,
+            file_record.parsed_document,
+            batch.issues,
+            title="评审高亮文本",
+        )
+        local_view_result = LocalDocumentViewerService.open_preferred(local_docx)
     related_batches = (
         ReviewBatch.query.filter_by(project_id=batch.project_id)
         .order_by(ReviewBatch.created_at.desc())
@@ -150,6 +169,7 @@ def batch_document_view(batch_id):
         file_record=file_record,
         preview=preview,
         highlight_view=highlight_view,
+        local_view_result=local_view_result,
         related_batches=related_batches,
     )
 
@@ -166,7 +186,7 @@ def batch_compliance_results(batch_id):
     if dimension:
         query = query.filter_by(dimension=dimension)
     if conclusion:
-        query = query.filter_by(conclusion=conclusion)
+        query = query.filter(ComplianceReviewResult.conclusion.in_(resolve_compliance_conclusion_filter(conclusion)))
     if risk_level:
         query = query.filter_by(risk_level=risk_level)
     results = query.order_by(ComplianceReviewResult.point_code.asc()).all()
@@ -177,6 +197,8 @@ def batch_compliance_results(batch_id):
         dimensions=["财务", "审计", "法规"],
         risk_levels=RISK_LEVELS,
         conclusions=COMPLIANCE_CONCLUSIONS,
+        conclusion_labels=COMPLIANCE_CONCLUSION_LABELS,
+        conclusion_help=COMPLIANCE_CONCLUSION_HELP,
         selected_dimension=dimension,
         selected_conclusion=conclusion,
         selected_risk=risk_level,

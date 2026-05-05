@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from sqlalchemy import and_, func
+from sqlalchemy import and_, func, or_
 
 from app.extensions import db
 from app.models import (
@@ -14,7 +14,14 @@ from app.models import (
     WorkflowLog,
 )
 from app.services.log_service import LogService
-from app.utils.constants import PROCUREMENT_TYPE_LABELS, PROJECT_SOURCE_TYPES, WORKFLOW_NODE_LABELS, WORKFLOW_STATUS_LABELS
+from app.utils.constants import (
+    PROCUREMENT_TYPE_LABELS,
+    PROJECT_SOURCE_TYPES,
+    WORKFLOW_NODE_LABELS,
+    WORKFLOW_STATUS_LABELS,
+    WORKFLOW_STATUS_UPDATE_LABELS,
+    resolve_workflow_status_filter,
+)
 
 
 class ProjectService:
@@ -76,7 +83,9 @@ class ProjectService:
                 | (Project.project_code.ilike(keyword))
             )
         if filters.get("status"):
-            conditions.append(Project.current_status == filters["status"])
+            status_values = resolve_workflow_status_filter(filters["status"])
+            if status_values:
+                conditions.append(Project.current_status.in_(status_values))
         if filters.get("source_type"):
             conditions.append(Project.source_type == filters["source_type"])
         if filters.get("procurement_type"):
@@ -119,7 +128,7 @@ class ProjectService:
                 ("预算金额", project.budget_amount),
                 ("申报部门", project.department or "-"),
                 ("批复文号", project.approval_ref_no or "-"),
-                ("当前状态", project.status),
+                ("当前状态", WORKFLOW_STATUS_LABELS.get(project.current_status, project.status)),
                 ("当前处理节点", project.current_node or "-"),
             ],
         }
@@ -180,7 +189,7 @@ class ProjectService:
         if user.has_role("admin") or user.has_role("purchase_admin"):
             return query
         if user.has_role("purchaser"):
-            return query.filter(Project.created_by == user.id)
+            return query.filter(or_(Project.created_by == user.id, Project.revision_assignee_id == user.id))
         if user.has_role("finance_reviewer"):
             return query.join(ReviewAssignment).filter(
                 ReviewAssignment.reviewer_id == user.id,
@@ -212,7 +221,7 @@ class ProjectService:
             if user.has_role("admin") or user.has_role("purchase_admin"):
                 return query
             if user.has_role("purchaser"):
-                return query.filter(Project.created_by == user.id)
+                return query.filter(or_(Project.created_by == user.id, Project.revision_assignee_id == user.id))
             if user.has_role("finance_reviewer"):
                 return query.join(ReviewAssignment).filter(
                     ReviewAssignment.reviewer_id == user.id,
@@ -234,7 +243,7 @@ class ProjectService:
     def bulk_update_status(project_ids: list[int], target_status: str, operator_id: int, remark: str = ""):
         if not project_ids:
             raise ValueError("请选择至少一个项目。")
-        if target_status not in WORKFLOW_STATUS_LABELS:
+        if target_status not in WORKFLOW_STATUS_UPDATE_LABELS:
             raise ValueError("目标状态不合法。")
 
         projects = Project.query.filter(Project.id.in_(project_ids), Project.is_deleted.is_(False)).all()
@@ -278,7 +287,7 @@ class ProjectService:
             user=operator,
             action_type="批量更新",
             module="项目管理",
-            summary=f"批量设置项目状态为 {WORKFLOW_STATUS_LABELS.get(target_status, target_status)}，数量 {success_count}",
+            summary=f"批量设置项目状态为 {WORKFLOW_STATUS_UPDATE_LABELS.get(target_status, target_status)}，数量 {success_count}",
         )
         return {
             "success_count": success_count,

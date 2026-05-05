@@ -1,0 +1,27 @@
+{% set interactive_flow = workflow_preview_interactive|default(false) %}
+<div class="workflow-flow{% if interactive_flow %} is-configurable{% endif %}" {% if interactive_flow %}data-workflow-preview{% endif %}>
+  {% for node in workflow_nodes %}
+  {% set node_enabled = node.enabled if node.enabled is defined else true %}
+  <div class="workflow-flow-stage{% if not node_enabled %} d-none{% endif %}" data-workflow-stage="{{ node.key }}">
+    {% if not loop.first %}<div class="workflow-flow-arrow">↓</div>{% endif %}
+    {% if node.kind == 'parallel_group' %}
+    <div class="workflow-flow-parallel">
+      <div class="workflow-flow-node parallel_group">{{ node.label }}</div>
+      <div class="workflow-flow-branches">
+        {% set role_state = namespace(has_enabled=false) %}
+        {% for child in node.children %}
+        {% if child.enabled %}{% set role_state.has_enabled = true %}{% endif %}
+        <div
+          class="workflow-flow-node review_role{% if not child.enabled %} d-none{% endif %}"
+          data-workflow-role-node="{{ child.key }}"
+        >{{ child.label }}</div>
+        {% endfor %}
+        <div class="workflow-flow-empty{% if role_state.has_enabled %} d-none{% endif %}" data-workflow-empty-roles>未选择专业角色</div>
+      </div>
+    </div>
+    {% else %}
+    <div class="workflow-flow-node {{ node.kind }}">{{ node.label }}</div>
+    {% endif %}
+  </div>
+  {% endfor %}
+</div>

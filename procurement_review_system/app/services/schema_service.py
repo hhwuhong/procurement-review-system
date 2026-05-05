@@ -23,6 +23,7 @@ class SchemaService:
             "is_deleted": "BOOLEAN DEFAULT 0",
             "deleted_at": "DATETIME",
             "deleted_by": "INTEGER",
+            "revision_assignee_id": "INTEGER",
         },
         "parsed_documents": {
             "paragraphs_json": "TEXT",

@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+  <div>
+    <h1 class="h4 mb-1">流程配置</h1>
+    <div class="text-muted">按采购类型维护默认流程；单个采购文件可在“采购文件评审”中单独覆盖。</div>
+  </div>
+</div>
+
+<div class="row g-3">
+  {% for config in configs %}
+  {% set selected_roles = enabled_roles(config) %}
+  <div class="col-lg-4">
+    <div class="card h-100">
+      <div class="card-header">
+        <div class="fw-semibold">{{ procurement_type_labels.get(config.procurement_type, config.procurement_type) }}</div>
+        <div class="small text-muted">{{ config.name }}</div>
+      </div>
+      <div class="card-body" data-workflow-config-scope>
+        <form method="post" class="vstack gap-3">
+          <input type="hidden" name="procurement_type" value="{{ config.procurement_type }}">
+          {% set workflow_nodes = flow_nodes(config, include_optional=True) %}
+          {% set workflow_preview_interactive = true %}
+          {% include "partials/workflow_flow.html" %}
+          <div>
+            <label class="form-label">流程名称</label>
+            <input name="name" class="form-control" value="{{ config.name }}" required>
+          </div>
+          <div>
+            <label class="form-label">专业评审角色</label>
+            <div class="workflow-role-grid">
+              {% for role in review_role_order %}
+              <label class="workflow-role-option">
+                <input class="form-check-input" type="checkbox" name="enabled_review_roles" value="{{ role }}" {% if role in selected_roles %}checked{% endif %}>
+                <span>{{ role_labels.get(role, role) }}</span>
+              </label>
+              {% endfor %}
+            </div>
+          </div>
+          <div class="border rounded p-3 bg-light-subtle">
+            <label class="form-check mb-0">
+              <input class="form-check-input" type="checkbox" name="require_admin_final_confirm" {% if config.require_admin_final_confirm %}checked{% endif %}>
+              <span class="form-check-label">评审汇总后需要采购管理员最终确认</span>
+            </label>
+          </div>
+          <div>
+            <label class="form-label">备注</label>
+            <textarea name="remarks" class="form-control" rows="2">{{ config.remarks or '' }}</textarea>
+          </div>
+          <button class="btn btn-primary">保存配置</button>
+        </form>
+      </div>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+{% endblock %}

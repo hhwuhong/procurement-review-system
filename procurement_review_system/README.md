@@ -60,6 +60,8 @@
 - 项目列表和项目详情页删除操作改为独立表单提交并带确认弹窗
 - 左侧菜单支持收缩/展开并记住状态
 - 用户管理等页面统一以中文显示角色名称
+- 采购文件 AI 评审 UI 已并入 Flask 原后台模板，不再依赖独立 Next.js 原型服务
+- 项目详情、AI 评审批次、评审报告页面已统一为新版后台管理视觉，同时保留原文件上传、AI 评审、报告导出接口
 
 ### 2.6 DashScope 大模型配置
 
@@ -95,6 +97,7 @@ procurement_review_system/
     models/
       __init__.py
     prompts/
+      procurement-review.prompt.txt
       pre_review_system_prompt.txt
       pre_review_user_prompt.txt
       review_system_prompt.txt
@@ -224,30 +227,26 @@ procurement_review_system/
 
 ## 6. 流程状态机
 
-系统使用 `current_status` 作为人工流程主状态：
+系统使用 `current_status` 保存内部流程节点，界面展示为精简后的项目状态：
 
-- `draft`：草稿
-- `pending_review`：待评审
-- `ai_pre_reviewing`：AI预审中
-- `ai_pre_review_failed`：AI预审失败
-- `pending_assignment`：待分派
-- `finance_reviewing`：财务评审中
-- `legal_reviewing`：法规评审中
-- `audit_reviewing`：审计评审中
-- `waiting_revision`：待采购员修改
-- `waiting_audit_confirm`：待审计确认
-- `waiting_admin_confirm`：待采购管理员确认
-- `completed`：已完成
-- `rejected`：退回修改
+- 草稿：`draft`
+- 待AI预审：`pending_review`
+- AI预审中：`ai_pre_reviewing`
+- AI预审失败：`ai_pre_review_failed`
+- 待分派：`pending_assignment`
+- 人工评审中：`finance_reviewing` / `legal_reviewing` / `audit_reviewing`
+- 待修改：`waiting_revision`，兼容历史 `rejected`
+- 待确认：`waiting_audit_confirm` / `waiting_admin_confirm`
+- 已完成：`completed`，兼容历史 `reviewed` / `archived`
 
-`status` 字段保留为中文展示兼容字段，人工流程以 `current_status/current_node` 为准。
+`status` 字段保留为中文展示兼容字段，业务判断以 `current_status/current_node` 为准。
 
 ## 7. 批量状态与逻辑删除
 
 ### 7.1 批量设置项目状态
 
 - 项目列表页支持勾选多个项目
-- 采购管理员或系统管理员可批量设置状态
+- 采购管理员或系统管理员可批量设置状态，批量入口仅保留草稿、待AI预审、AI预审失败、待分派、待修改、待审计确认、待最终确认、已完成等可维护状态
 - 支持填写备注
 - 会同步记录 `workflow_logs` 与 `operation_logs`
 
@@ -259,7 +258,7 @@ procurement_review_system/
   - `deleted_at`
   - `deleted_by`
 - 删除后：
-  - 默认列表、仪表盘、待办、详情不再展示
+  - 默认列表、首页、待办、详情不再展示
   - 关联 AI 初审、人工评审、文件、日志等数据仍保留
   - 管理员可通过列表筛选查看已删除项目
 - 删除入口：
@@ -330,9 +329,9 @@ base_url =
 
 `简道云接口暂未配置，当前仅支持手动录入和 Excel 导入`
 
-## 10. 仪表盘与待办
+## 10. 首页与待办
 
-### 9.1 仪表盘
+### 9.1 首页
 
 首页已支持：
 
@@ -363,6 +362,13 @@ base_url =
 - 按财务、法规、审计三个维度输出预审结果
 - 生成采购文件正文高亮和右侧风险面板
 - AI 结果仅作辅助建议，最终结论以人工评审员确认为准
+
+合规点审查结论采用行动化口径：
+
+- 符合要求：文件已明确覆盖该合规点，AI 未发现明显偏离或缺失
+- 建议修改：文件已有相关表述，但存在明确缺陷、冲突、限制性或执行风险
+- 建议补充：未找到足以覆盖该合规点的内容，应补充相关条款
+- 需人工确认：文本证据不足、表述边界不清或需结合外部材料判断
 
 原有 AI 能力仍保留：
 
@@ -468,7 +474,7 @@ http://127.0.0.1:5088
 1. 登录 `purchaseadmin` 或 `admin`
 2. 进入“Excel 导入”下载三类模板
 3. 使用“手动新建项目”创建项目或执行 Excel 导入
-4. 在首页仪表盘查看三类项目数量与状态分布
+4. 在首页查看三类项目数量与状态分布
 5. 上传主采购文件
 6. 在项目详情执行“AI 初步评审”
 7. 查看 AI 初审结果页和带高亮文件页
@@ -481,4 +487,4 @@ http://127.0.0.1:5088
 14. 在项目列表勾选多个项目执行批量设置状态
 15. 使用 `admin` 账号进入“大模型配置”，新增两条配置并验证只有一条可启用
 16. 停用数据库启用配置后，验证系统会提示先重新在页面中启用可用配置
-15. 从项目列表页或项目详情页删除一个测试项目，确认默认列表和仪表盘中不再出现，且页面会显示删除成功提示
+15. 从项目列表页或项目详情页删除一个测试项目，确认默认列表和首页中不再出现，且页面会显示删除成功提示

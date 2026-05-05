@@ -2,110 +2,63 @@
 {% block content %}
 <div class="d-flex justify-content-between align-items-center mb-3">
   <div>
-    <h3 class="h5 mb-1">评审批次 {{ batch.batch_no }}</h3>
-    <div class="text-muted">项目：{{ batch.project.name }} / 类型：{{ batch.review_type }} / 状态：{{ batch.status }}</div>
+    <h1 class="h5 mb-1">评审批次 {{ batch.batch_no }}</h1>
+    <div class="text-muted">{{ batch.project.display_name }} / {{ batch.review_type }} / {{ batch.status }}</div>
   </div>
-  <div>
-    <a href="{{ url_for('reviews.batch_rectify', batch_id=batch.id) }}" class="btn btn-outline-primary">批量整改</a>
-    <a href="{{ url_for('reviews.batch_document_view', batch_id=batch.id) }}" class="btn btn-outline-dark">查看带标注文件</a>
-    <a href="{{ url_for('reviews.batch_compliance_results', batch_id=batch.id) }}" class="btn btn-outline-info">合规点结果</a>
-    <a href="{{ url_for('reviews.batch_report', batch_id=batch.id) }}" class="btn btn-outline-secondary">查看报告</a>
-    <a href="{{ url_for('reviews.export_batch', batch_id=batch.id) }}" class="btn btn-success">导出 Excel</a>
-  </div>
-</div>
-<div class="row g-3 mb-3">
-  <div class="col-lg-4">
-    <div class="card h-100">
-      <div class="card-header">综合评审结论</div>
-      <div class="card-body">
-        <div>{{ batch.summary|nl2br }}</div>
-      </div>
-    </div>
-  </div>
-  <div class="col-lg-8">
-    <div class="card h-100">
-      <div class="card-header">筛选条件</div>
-      <div class="card-body">
-        <form class="row g-3">
-          <div class="col-md-4">
-            <select class="form-select" name="dimension">
-              <option value="">全部维度</option>
-              {% for item in dimensions %}
-              <option value="{{ item }}" {% if selected_dimension == item %}selected{% endif %}>{{ item }}</option>
-              {% endfor %}
-            </select>
-          </div>
-          <div class="col-md-4">
-            <select class="form-select" name="risk_level">
-              <option value="">全部风险</option>
-              {% for item in risk_levels %}
-              <option value="{{ item }}" {% if selected_risk == item %}selected{% endif %}>{{ item }}</option>
-              {% endfor %}
-            </select>
-          </div>
-          <div class="col-md-4">
-            <button class="btn btn-outline-secondary w-100">筛选</button>
-          </div>
-        </form>
-        <div class="mt-3 small text-muted">
-          高风险 {{ batch.high_risk_count }} 条，中风险 {{ batch.medium_risk_count }} 条，低风险 {{ batch.low_risk_count }} 条。
-        </div>
-      </div>
-    </div>
+  <div class="d-flex flex-wrap gap-2">
+    <a href="{{ url_for('projects.project_detail', project_id=batch.project_id) }}" class="btn btn-outline-secondary">返回项目</a>
+    <a href="{{ url_for('reviews.batch_document_view', batch_id=batch.id) }}" class="btn btn-outline-primary">带标注文件</a>
+    <a href="{{ url_for('reviews.batch_report', batch_id=batch.id) }}" class="btn btn-outline-secondary">报告</a>
+    <a href="{{ url_for('reviews.export_batch', batch_id=batch.id) }}" class="btn btn-outline-success">导出</a>
   </div>
 </div>
+
 <div class="card mb-3">
-  <div class="card-header">合规点审查统计</div>
   <div class="card-body">
-    <div class="d-flex flex-wrap gap-2">
-      <span class="badge text-bg-light border">总数 {{ batch.compliance_total_count }}</span>
-      <span class="badge text-bg-success">通过 {{ batch.compliance_pass_count }}</span>
-      <span class="badge text-bg-danger">不通过 {{ batch.compliance_fail_count }}</span>
-      <span class="badge text-bg-warning">存疑 {{ batch.compliance_doubt_count }}</span>
-      <span class="badge text-bg-secondary">未提及 {{ batch.compliance_unmentioned_count }}</span>
-    </div>
+    <div class="fw-semibold mb-2">总体意见</div>
+    <div>{{ batch.summary|default('暂无综合结论', true)|nl2br }}</div>
   </div>
 </div>
-{% if compare_result %}
-<div class="card mb-3">
-  <div class="card-header">复审对比</div>
-  <div class="card-body">
-    <span class="badge text-bg-success">已解决 {{ compare_result.resolved|length }}</span>
-    <span class="badge text-bg-warning">仍存在 {{ compare_result.persisted|length }}</span>
-    <span class="badge text-bg-danger">新增问题 {{ compare_result.new|length }}</span>
-  </div>
-</div>
-{% endif %}
+
 <div class="card">
-  <div class="card-header">问题清单</div>
+  <div class="card-header">
+    需修改内容
+  </div>
+  <div class="card-body border-bottom">
+    <form class="row g-2">
+      <div class="col-md-4">
+        <select class="form-select" name="dimension">
+          <option value="">全部维度</option>
+          {% for item in dimensions %}
+          <option value="{{ item }}" {% if selected_dimension == item %}selected{% endif %}>{{ item }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-md-2">
+        <button class="btn btn-outline-secondary w-100">筛选</button>
+      </div>
+    </form>
+  </div>
   <div class="table-responsive">
     <table class="table table-hover align-middle mb-0">
       <thead>
         <tr>
-          <th>问题编号</th>
-          <th>维度</th>
-          <th>章节</th>
-          <th>问题描述</th>
-          <th>风险等级</th>
-          <th>依据</th>
-          <th>建议</th>
-          <th>整改</th>
+          <th>需修改段落</th>
+          <th>对应合规点</th>
+          <th>修改建议</th>
+          <th class="text-end">操作</th>
         </tr>
       </thead>
       <tbody>
         {% for issue in issues %}
         <tr>
-          <td>{{ issue.issue_no }}</td>
-          <td>{{ issue.dimension }}</td>
-          <td>{{ issue.section }}</td>
-          <td>{{ issue.problem }}</td>
-          <td><span class="risk risk-{{ issue.risk_level }}">{{ issue.risk_level }}</span></td>
-          <td>{{ issue.basis[:80] if issue.basis else '' }}</td>
-          <td>{{ issue.suggestion[:80] if issue.suggestion else '' }}</td>
-          <td><a href="{{ url_for('reviews.issue_detail', issue_id=issue.id) }}" class="btn btn-sm btn-outline-primary">详情/反馈</a></td>
+          <td>{{ issue.source_text or issue.section or issue.anchor_text or '-' }}</td>
+          <td>{{ issue.dimension }} / {{ issue.issue_no }}</td>
+          <td>{{ issue.suggestion or issue.problem or '-' }}</td>
+          <td class="text-end"><a href="{{ url_for('reviews.issue_detail', issue_id=issue.id) }}" class="btn btn-sm btn-outline-primary">查看</a></td>
         </tr>
         {% else %}
-        <tr><td colspan="8" class="text-center text-muted py-4">当前批次暂无问题</td></tr>
+        <tr><td colspan="4" class="text-center text-muted py-4">暂无需修改内容</td></tr>
         {% endfor %}
       </tbody>
     </table>

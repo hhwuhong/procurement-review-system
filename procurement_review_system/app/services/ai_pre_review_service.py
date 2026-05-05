@@ -12,7 +12,7 @@ from app.services.file_service import FileService
 from app.services.llm_client import LLMClient
 from app.services.parser_service import DocumentParser
 from app.services.workflow_service import WorkflowService
-from app.utils.constants import HIGHLIGHT_COLOR_MAP
+from app.utils.constants import HIGHLIGHT_COLOR_MAP, normalize_compliance_conclusion
 
 
 class AiPreReviewService:
@@ -155,10 +155,10 @@ class AiPreReviewService:
         }
         compliance_stats = {
             "total": len(compliance_items),
-            "pass": sum(1 for item in compliance_items if item.conclusion == "通过"),
-            "fail": sum(1 for item in compliance_items if item.conclusion == "不通过"),
-            "doubt": sum(1 for item in compliance_items if item.conclusion == "存疑"),
-            "unmentioned": sum(1 for item in compliance_items if item.conclusion == "未提及"),
+            "pass": sum(1 for item in compliance_items if normalize_compliance_conclusion(item.conclusion) == "符合要求"),
+            "fail": sum(1 for item in compliance_items if normalize_compliance_conclusion(item.conclusion) == "建议修改"),
+            "doubt": sum(1 for item in compliance_items if normalize_compliance_conclusion(item.conclusion) == "需人工确认"),
+            "unmentioned": sum(1 for item in compliance_items if normalize_compliance_conclusion(item.conclusion) == "建议补充"),
         }
         grouped_items = {
             "财务": [item for item in issue_items if item.dimension == "财务"],
@@ -243,7 +243,7 @@ class AiPreReviewService:
                 confidence=self._normalize_confidence(item.get("confidence", 0)),
                 anchor_text=str(item.get("anchor_text", "")).strip(),
                 highlight_color=HIGHLIGHT_COLOR_MAP.get(dimension, HIGHLIGHT_COLOR_MAP["通用"]),
-                conclusion=str(item.get("conclusion", "未提及")).strip(),
+                conclusion=normalize_compliance_conclusion(item.get("conclusion", "需人工确认")),
                 matched=self._normalize_bool(item.get("matched", False)),
             )
         )
@@ -327,7 +327,6 @@ class AiPreReviewService:
                         f"   审查关注点：{point.review_focus or '无'}",
                         f"   依据：{point.basis_reference or '依据不足，建议人工确认'}",
                         f"   提示：{point.prompt_hint or '无'}",
-                        f"   默认风险等级：{point.risk_level_default}",
                         f"   默认必须整改：{'是' if point.required_fix_default else '否'}",
                     ]
                 )
@@ -380,11 +379,11 @@ class AiPreReviewService:
                     "dimension": point.dimension,
                     "matched": False,
                     "source_text": "",
-                    "conclusion": "未提及",
-                    "problem": "模型未返回该合规点结论，系统已自动补齐为未提及，建议人工确认。",
+                    "conclusion": "需人工确认",
+                    "problem": "模型未返回该合规点结论，系统已自动补齐为需人工确认。",
                     "risk_level": point.risk_level_default,
                     "basis": point.basis_reference or "依据不足，建议人工确认",
-                    "suggestion": point.prompt_hint or "建议人工补充核查该合规点。",
+                    "suggestion": point.prompt_hint or "建议人工核查该合规点是否已在文件中体现。",
                     "required_fix": False,
                     "confidence": 0.0,
                 }

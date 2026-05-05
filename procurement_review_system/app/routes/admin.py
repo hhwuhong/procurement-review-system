@@ -4,8 +4,17 @@ from app.models import CompliancePoint, LLMCallLog, OperationLog, Role, User
 from app.services.auth_service import AuthService
 from app.services.compliance_service import ComplianceService
 from app.services.llm_config_service import LLMConfigService
+from app.services.workflow_config_service import WorkflowConfigService
 from app.utils.auth import login_required, role_required
-from app.utils.constants import COMPLIANCE_DIMENSIONS, PROCUREMENT_METHODS, PROJECT_STATUSES, RISK_LEVELS
+from app.utils.constants import (
+    COMPLIANCE_DIMENSIONS,
+    PROCUREMENT_METHODS,
+    PROCUREMENT_TYPE_LABELS,
+    PROJECT_STATUSES,
+    REVIEW_ROLE_ORDER,
+    RISK_LEVELS,
+    ROLE_LABELS,
+)
 from app.utils.llm import DEFAULT_LLM_BASE_URL, DEFAULT_LLM_MAX_TOKENS, DEFAULT_LLM_MODEL
 
 
@@ -104,6 +113,29 @@ def settings():
             "project_statuses": PROJECT_STATUSES,
             "risk_levels": RISK_LEVELS,
         },
+    )
+
+
+@admin_bp.route("/workflow-configs", methods=["GET", "POST"])
+@login_required
+@role_required("admin")
+def workflow_configs():
+    if request.method == "POST":
+        procurement_type = request.form.get("procurement_type", "").strip()
+        try:
+            WorkflowConfigService.save_config(procurement_type, request.form, session.get("user_id"))
+            flash("流程配置已保存。", "success")
+            return redirect(url_for("admin.workflow_configs"))
+        except Exception as exc:  # noqa: BLE001
+            flash(str(exc), "danger")
+    return render_template(
+        "admin/workflow_configs.html",
+        configs=WorkflowConfigService.list_configs(),
+        procurement_type_labels=PROCUREMENT_TYPE_LABELS,
+        review_role_order=REVIEW_ROLE_ORDER,
+        role_labels=ROLE_LABELS,
+        enabled_roles=WorkflowConfigService.load_enabled_roles,
+        flow_nodes=WorkflowConfigService.build_flow_nodes,
     )
 
 

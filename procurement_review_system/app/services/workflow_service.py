@@ -3,12 +3,16 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Optional, Union
 
+from sqlalchemy import or_
+
 from app.extensions import db
 from app.models import AiPreReviewItem, Project, ReviewAssignment, ReviewRecord, User, WorkflowLog
+from app.services.workflow_config_service import WorkflowConfigService
 from app.utils.constants import (
     AUDIT_CONFIRM_CONCLUSIONS,
     REVIEW_CONCLUSIONS,
     REVIEW_ROLE_ORDER,
+    REVIEW_ROLE_STATUS_MAP,
     REVIEW_ROLE_TO_DIMENSION,
     WORKFLOW_NODE_LABELS,
     WORKFLOW_STATUS_LABELS,
@@ -56,8 +60,13 @@ class WorkflowService:
     def assign_reviewers(project: Project, admin_user: User, reviewers: dict, remarks: str = ""):
         if project.current_status != "pending_assignment":
             raise ValueError("仅 AI 预审完成后的项目可分派。")
-        if not reviewers.get("finance_reviewer") or not reviewers.get("legal_reviewer") or not reviewers.get("audit_reviewer"):
-            raise ValueError("财务、法规、审计评审员都必须指派到具体用户。")
+        required_roles = WorkflowConfigService.get_enabled_review_roles(project)
+        if not required_roles:
+            raise ValueError("当前采购类型未配置专业评审角色，请先维护流程配置。")
+        missing_roles = [role for role in required_roles if not reviewers.get(role)]
+        if missing_roles:
+            missing_names = "、".join(REVIEW_ROLE_TO_DIMENSION.get(role, role) for role in missing_roles)
+            raise ValueError(f"{missing_names}评审员必须指派到具体用户。")
 
         latest_pre_review = (
             project.ai_pre_reviews and sorted(project.ai_pre_reviews, key=lambda item: (item.created_at, item.id), reverse=True)[0]
@@ -65,7 +74,8 @@ class WorkflowService:
         if not latest_pre_review or latest_pre_review.status != "成功":
             raise ValueError("请先完成 AI 初步评审，再进行分派。")
 
-        for role_name, reviewer in reviewers.items():
+        for role_name in required_roles:
+            reviewer = reviewers[role_name]
             assignment = ReviewAssignment.query.filter_by(project_id=project.id, review_role=role_name).first()
             if not assignment:
                 assignment = ReviewAssignment(project_id=project.id, review_role=role_name)
@@ -79,7 +89,7 @@ class WorkflowService:
             assignment.completed_at = None
             db.session.add(assignment)
 
-        WorkflowService._transition(project, "finance_reviewing", "分派评审员", admin_user, remarks, auto_commit=False)
+        WorkflowService._transition(project, REVIEW_ROLE_STATUS_MAP[required_roles[0]], "分派评审员", admin_user, remarks, auto_commit=False)
         db.session.commit()
         return project
 
@@ -187,18 +197,63 @@ class WorkflowService:
 
     @staticmethod
     def submit_revision(project: Project, purchaser: User, remarks: str = ""):
-        if project.created_by != purchaser.id and not purchaser.has_role("admin"):
-            raise ValueError("仅项目发起采购员可提交修改完成。")
+        from app.services.file_service import FileService
+
+        revision_owner_id = project.revision_assignee_id or project.created_by
+        if revision_owner_id != purchaser.id:
+            raise ValueError("仅被指定的采购员可提交修改完成。")
         if project.current_status not in {"waiting_revision", "rejected"}:
             raise ValueError("当前项目不处于待修改状态。")
-        WorkflowService._transition(project, "waiting_audit_confirm", "采购员提交修改", purchaser, remarks)
+        latest_revision_request = (
+            WorkflowLog.query.filter_by(project_id=project.id, to_status="waiting_revision")
+            .order_by(WorkflowLog.created_at.desc(), WorkflowLog.id.desc())
+            .first()
+        )
+        current_file = FileService.get_current_main_file(project.id)
+        if (
+            not current_file
+            or current_file.file_type != "revision"
+            or (
+                latest_revision_request
+                and current_file.created_at
+                and latest_revision_request.created_at
+                and current_file.created_at < latest_revision_request.created_at
+            )
+        ):
+            raise ValueError("请先上传本轮修订版采购文件，再提交修改完成。")
+        if WorkflowConfigService.requires_admin_final_confirm(project):
+            next_status = "waiting_admin_confirm"
+        else:
+            next_status = "completed"
+        WorkflowService._transition(project, next_status, "采购员提交修改", purchaser, remarks)
         db.session.commit()
+        return project
+
+    @staticmethod
+    def send_revision_to_purchaser(project: Project, admin_user: User, purchaser_id: int, remarks: str = ""):
+        if not admin_user.has_role("admin"):
+            raise ValueError("仅系统管理员可发送采购员修改。")
+        if project.current_status not in {"waiting_revision", "rejected"}:
+            raise ValueError("仅待修改采购文件可发送给采购员。")
+        purchaser = db.session.get(User, purchaser_id)
+        if not purchaser or not purchaser.is_active or not purchaser.has_role("purchaser"):
+            raise ValueError("请选择有效采购员。")
+        project.revision_assignee_id = purchaser.id
+        action = "发送采购员修改"
+        remark_text = remarks.strip() if remarks else ""
+        if remark_text:
+            remark_text = f"发送给采购员：{purchaser.full_name}；{remark_text}"
+        else:
+            remark_text = f"发送给采购员：{purchaser.full_name}"
+        WorkflowService._transition(project, "waiting_revision", action, admin_user, remark_text)
         return project
 
     @staticmethod
     def submit_audit_confirmation(project: Project, auditor: User, conclusion: str, remarks: str = ""):
         if project.current_status != "waiting_audit_confirm":
             raise ValueError("当前项目不处于待审计确认状态。")
+        if not WorkflowConfigService.requires_audit_confirmation(project):
+            raise ValueError("当前采购类型未启用审计确认节点。")
         if conclusion not in AUDIT_CONFIRM_CONCLUSIONS:
             raise ValueError("审计确认结论不合法。")
         assignment = ReviewAssignment.query.filter_by(
@@ -240,7 +295,7 @@ class WorkflowService:
         if user.has_role("admin") or user.has_role("purchase_admin"):
             data["primary"] = Project.query.filter(
                 Project.is_deleted.is_(False),
-                Project.current_status.in_(["pending_review", "ai_pre_review_failed", "pending_assignment"])
+                Project.current_status.in_(["pending_review", "ai_pre_review_failed", "pending_assignment", "waiting_revision", "rejected"])
             ).order_by(Project.project_date.desc(), Project.created_at.desc()).all()
             data["secondary"] = Project.query.filter_by(current_status="waiting_admin_confirm", is_deleted=False).order_by(
                 Project.project_date.desc(),
@@ -249,11 +304,18 @@ class WorkflowService:
             return data
 
         if user.has_role("purchaser"):
-            data["primary"] = Project.query.filter_by(created_by=user.id, current_status="waiting_revision", is_deleted=False).order_by(
+            data["primary"] = Project.query.filter(
+                Project.is_deleted.is_(False),
+                Project.current_status == "waiting_revision",
+                or_(Project.created_by == user.id, Project.revision_assignee_id == user.id),
+            ).order_by(
                 Project.project_date.desc(),
                 Project.created_at.desc(),
             ).all()
-            data["secondary"] = Project.query.filter_by(created_by=user.id, is_deleted=False).order_by(
+            data["secondary"] = Project.query.filter(
+                Project.is_deleted.is_(False),
+                or_(Project.created_by == user.id, Project.revision_assignee_id == user.id),
+            ).order_by(
                 Project.project_date.desc(),
                 Project.created_at.desc(),
             ).limit(20).all()
@@ -278,43 +340,32 @@ class WorkflowService:
             .all()
         )
         data["primary"] = primary
-        if role == "audit_reviewer":
-            data["secondary"] = (
-                Project.query.join(ReviewAssignment)
-                .filter(
-                    Project.is_deleted.is_(False),
-                    ReviewAssignment.reviewer_id == user.id,
-                    ReviewAssignment.review_role == "audit_reviewer",
-                    Project.current_status == "waiting_audit_confirm",
-                )
-                .order_by(Project.project_date.desc(), Project.created_at.desc())
-                .all()
-            )
         return data
 
     @staticmethod
     def _refresh_after_reviews(project: Project, user: User, action: str):
         assignments = {item.review_role: item for item in project.review_assignments}
-        if not all(role in assignments for role in REVIEW_ROLE_ORDER):
+        required_roles = WorkflowConfigService.get_enabled_review_roles(project)
+        if not required_roles:
+            WorkflowService._transition(project, "pending_assignment", action, user, auto_commit=False)
+            return
+        if not all(role in assignments for role in required_roles):
             WorkflowService._transition(project, "pending_assignment", action, user, auto_commit=False)
             return
 
-        first_pending = next((role for role in REVIEW_ROLE_ORDER if assignments[role].status != "已完成"), None)
+        first_pending = next((role for role in required_roles if assignments[role].status != "已完成"), None)
         if first_pending:
-            status = {
-                "finance_reviewer": "finance_reviewing",
-                "legal_reviewer": "legal_reviewing",
-                "audit_reviewer": "audit_reviewing",
-            }[first_pending]
-            WorkflowService._transition(project, status, action, user, auto_commit=False)
+            WorkflowService._transition(project, REVIEW_ROLE_STATUS_MAP[first_pending], action, user, auto_commit=False)
             return
 
         review_records = ReviewRecord.query.filter_by(project_id=project.id, record_type="review").all()
         need_revision = any(record.conclusion in {"修改后通过", "退回修改"} for record in review_records)
         if need_revision:
             WorkflowService._transition(project, "waiting_revision", action, user, auto_commit=False)
-        else:
+        elif WorkflowConfigService.requires_admin_final_confirm(project):
             WorkflowService._transition(project, "waiting_admin_confirm", action, user, auto_commit=False)
+        else:
+            WorkflowService._transition(project, "completed", action, user, auto_commit=False)
 
     @staticmethod
     def _transition(project: Project, to_status: str, action: str, user: User, remarks: str = "", auto_commit: bool = True):

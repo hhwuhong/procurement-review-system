@@ -6,6 +6,8 @@
     <div class="text-muted">{{ file_record.original_filename }} / 批次 {{ batch.batch_no }} / 版本 V{{ file_record.version_no }}</div>
   </div>
   <div class="d-flex gap-2">
+    <a href="{{ url_for('reviews.batch_document_view', batch_id=batch.id) }}" class="btn btn-outline-primary">本地打开</a>
+    <a href="{{ url_for('reviews.batch_document_view', batch_id=batch.id, open_local=0) }}" class="btn btn-outline-secondary">网页查看</a>
     <a href="{{ url_for('reviews.batch_detail', batch_id=batch.id) }}" class="btn btn-outline-secondary">返回评审结果</a>
     <a href="{{ url_for('reviews.batch_compliance_results', batch_id=batch.id) }}" class="btn btn-outline-dark">合规点结果</a>
   </div>
@@ -13,6 +15,11 @@
 
 <div class="card mb-3">
   <div class="card-body">
+    {% if local_view_result %}
+    <div class="alert alert-{{ 'success' if local_view_result.opened else 'warning' }} py-2">
+      {{ local_view_result.message }}
+    </div>
+    {% endif %}
     <div class="row g-3 align-items-end">
       <div class="col-lg-3">
         <label class="form-label">评审批次 / 版本切换</label>
@@ -57,6 +64,8 @@
       <div class="col-md-3">解析器：{{ file_record.parsed_document.parser_name }}</div>
       <div class="col-md-3">高亮数量：{{ highlight_view.annotations|length }}</div>
       <div class="col-md-3">当前版本：V{{ file_record.version_no }}</div>
+      <div class="col-md-3">正文长度：{{ preview.text|length }} 字</div>
+      <div class="col-md-3">段落数：{{ highlight_view.paragraphs|length }}</div>
     </div>
     {% if preview.warnings %}
     <div class="alert alert-warning mt-3 mb-0">
@@ -79,7 +88,7 @@
   </div>
   <div class="col-lg-4">
     <div class="card sticky-panel">
-      <div class="card-header">风险与注意事项面板</div>
+      <div class="card-header">需修改段落</div>
       <div class="card-body">
         <div id="annotationDetail" class="annotation-detail empty mb-3">
           点击正文高亮或右侧列表项可查看详情。
@@ -88,11 +97,11 @@
           {% for ann in highlight_view.annotations %}
           <button type="button" class="risk-panel-item" data-annotation-target="{{ ann.id }}" data-dimension="{{ ann.dimension }}">
             <span class="risk-panel-dot dim-{{ ann.dimension }}"></span>
-            <span class="risk-panel-title">{{ ann.dimension }} / {{ ann.risk_level }}</span>
+            <span class="risk-panel-title">{{ ann.dimension }}</span>
             <span class="risk-panel-text">{{ ann.summary }}</span>
           </button>
           {% else %}
-          <div class="text-muted">当前批次暂无可定位高亮项。</div>
+          <div class="text-muted">暂无高亮</div>
           {% endfor %}
         </div>
       </div>

@@ -47,7 +47,6 @@
             </div>
             {% endfor %}
           </div>
-          <div class="form-text mt-2">仅支持这三种标准采购方式，可多选，保存后会统一按标准组合存储。</div>
         </div>
       </div>
       <div class="col-md-4">
@@ -72,14 +71,7 @@
         <textarea name="prompt_hint" class="form-control" rows="2">{{ point.prompt_hint if point else '' }}</textarea>
       </div>
 
-      <div class="col-md-3">
-        <label class="form-label">默认风险等级</label>
-        <select name="risk_level_default" class="form-select">
-          {% for item in risk_levels %}
-          <option value="{{ item }}" {% if point and point.risk_level_default == item %}selected{% elif not point and item == '中' %}selected{% endif %}>{{ item }}</option>
-          {% endfor %}
-        </select>
-      </div>
+      <input type="hidden" name="risk_level_default" value="{{ point.risk_level_default if point else '中' }}">
       <div class="col-md-3">
         <label class="form-label">默认必须整改</label>
         <select name="required_fix_default" class="form-select">

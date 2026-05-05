@@ -15,19 +15,24 @@
 
 请按以下要求输出：
 1. summary 用于给采购管理员和专业评审员提供预审摘要。
-2. overall_risk_level 仅允许：高、中、低。
-3. ai_suggestion 用于提示下一步人工重点关注方向。
-4. finance_pre_reviews / legal_pre_reviews / audit_pre_reviews 必须分别输出对应维度最需要人工优先关注的 1-3 条预审建议。
-5. 每条预审建议尽量返回可高亮的原文片段，但不要输出 start_offset、end_offset、paragraph_index、page_no、highlight_color。
-6. compliance_reviews 只返回存在问题、存疑或明确命中的合规点；未返回的合规点由系统自动补齐。
-7. 所有长文本字段尽量控制在 120 字以内，避免冗长重复。
-8. 不得编造法规条文，依据不足时写“依据不足，建议人工确认”。
-9. 输出必须为中文、合法 JSON。
+2. ai_suggestion 用于提示下一步人工重点关注方向。
+3. finance_pre_reviews / legal_pre_reviews / audit_pre_reviews 必须分别输出对应维度最需要人工优先关注的 1-3 条预审建议。
+4. 每条预审建议尽量返回可高亮的原文片段，但不要输出 start_offset、end_offset、paragraph_index、page_no、highlight_color。
+5. compliance_reviews 必须对上方每个合规点逐项给出结论，不能漏项。
+6. compliance_reviews.conclusion 仅允许：符合要求、建议修改、建议补充、需人工确认。
+7. 判定边界：
+   - 符合要求：文件已明确覆盖该合规点，AI 未发现明显偏离或缺失。
+   - 建议修改：文件已有相关表述，但存在明确缺陷、冲突、限制性或执行问题。
+   - 建议补充：未找到足以覆盖该合规点的内容，应补充条款。
+   - 需人工确认：文本证据不足、表述边界不清或需结合外部材料判断。
+8. 所有长文本字段尽量控制在 120 字以内，避免冗长重复。
+9. 不得编造法规条文，依据不足时写“依据不足，建议人工确认”。
+10. 不要输出或判断高、中、低风险等级；如接口兼容字段必须存在，统一填“中”。
+11. 输出必须为中文、合法 JSON。
 
 请返回：
 {{
   "summary": "综合预审结论，提示人工重点关注方向",
-  "overall_risk_level": "中",
   "ai_suggestion": "建议采购管理员先查看高亮文件，再分派给专业评审员确认",
   "finance_pre_reviews": [
     {{
@@ -37,7 +42,6 @@
       "section": "付款条件",
       "source_text": "引用的原文片段",
       "problem": "建议重点关注付款触发条件和保证金退还路径是否明确",
-      "risk_level": "中",
       "basis": "依据不足，建议人工确认",
       "suggestion": "补充付款节点、退还方式和违约责任描述",
       "required_fix": true,
@@ -54,9 +58,8 @@
       "dimension": "财务",
       "matched": true,
       "source_text": "引用的原文片段",
-      "conclusion": "存疑",
+      "conclusion": "需人工确认",
       "problem": "相关条款表述不充分",
-      "risk_level": "中",
       "basis": "依据不足，建议人工确认",
       "suggestion": "建议人工重点核对付款和保证金条款",
       "required_fix": true,

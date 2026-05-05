@@ -73,6 +73,7 @@ class Project(TimestampMixin, db.Model):
     deleted_at = db.Column(db.DateTime)
     deleted_by = db.Column(db.Integer, db.ForeignKey("users.id"))
     created_by = db.Column(db.Integer, db.ForeignKey("users.id"))
+    revision_assignee_id = db.Column(db.Integer, db.ForeignKey("users.id"))
 
     files = db.relationship("ProjectFile", backref="project", lazy=True, cascade="all, delete-orphan")
     review_batches = db.relationship("ReviewBatch", backref="project", lazy=True, cascade="all, delete-orphan")
@@ -81,6 +82,7 @@ class Project(TimestampMixin, db.Model):
     review_assignments = db.relationship("ReviewAssignment", backref="project", lazy=True, cascade="all, delete-orphan")
     review_records = db.relationship("ReviewRecord", backref="project", lazy=True, cascade="all, delete-orphan")
     workflow_logs = db.relationship("WorkflowLog", backref="project", lazy=True, cascade="all, delete-orphan")
+    workflow_config = db.relationship("ProjectWorkflowConfig", backref="project", uselist=False, cascade="all, delete-orphan")
     internal_supplier_ext = db.relationship(
         "ProjectTypeInternalSupplierExt",
         backref="project",
@@ -283,6 +285,29 @@ class ReviewAssignment(TimestampMixin, db.Model):
     completed_at = db.Column(db.DateTime)
 
     review_records = db.relationship("ReviewRecord", backref="assignment", lazy=True)
+
+
+class WorkflowConfig(TimestampMixin, db.Model):
+    __tablename__ = "workflow_configs"
+    id = db.Column(db.Integer, primary_key=True)
+    procurement_type = db.Column(db.String(50), unique=True, nullable=False, index=True)
+    name = db.Column(db.String(100), nullable=False)
+    enabled_review_roles = db.Column(db.Text, nullable=False)
+    require_audit_confirmation = db.Column(db.Boolean, default=True, nullable=False)
+    require_admin_final_confirm = db.Column(db.Boolean, default=True, nullable=False)
+    remarks = db.Column(db.Text)
+    updated_by = db.Column(db.Integer, db.ForeignKey("users.id"))
+
+
+class ProjectWorkflowConfig(TimestampMixin, db.Model):
+    __tablename__ = "project_workflow_configs"
+    id = db.Column(db.Integer, primary_key=True)
+    project_id = db.Column(db.Integer, db.ForeignKey("projects.id"), unique=True, nullable=False, index=True)
+    name = db.Column(db.String(100), nullable=False)
+    enabled_review_roles = db.Column(db.Text, nullable=False)
+    require_admin_final_confirm = db.Column(db.Boolean, default=True, nullable=False)
+    remarks = db.Column(db.Text)
+    updated_by = db.Column(db.Integer, db.ForeignKey("users.id"))
 
 
 class ReviewRecord(TimestampMixin, db.Model):

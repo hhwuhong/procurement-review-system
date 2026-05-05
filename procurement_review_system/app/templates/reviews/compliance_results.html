@@ -15,10 +15,20 @@
   <div class="card-body">
     <div class="d-flex flex-wrap gap-2 mb-3">
       <span class="badge text-bg-light border">总数 {{ batch.compliance_total_count }}</span>
-      <span class="badge text-bg-success">通过 {{ batch.compliance_pass_count }}</span>
-      <span class="badge text-bg-danger">不通过 {{ batch.compliance_fail_count }}</span>
-      <span class="badge text-bg-warning">存疑 {{ batch.compliance_doubt_count }}</span>
-      <span class="badge text-bg-secondary">未提及 {{ batch.compliance_unmentioned_count }}</span>
+      <span class="badge text-bg-success">符合要求 {{ batch.compliance_pass_count }}</span>
+      <span class="badge text-bg-danger">建议修改 {{ batch.compliance_fail_count }}</span>
+      <span class="badge text-bg-warning">需人工确认 {{ batch.compliance_doubt_count }}</span>
+      <span class="badge text-bg-secondary">建议补充 {{ batch.compliance_unmentioned_count }}</span>
+    </div>
+    <div class="row g-2 mb-3">
+      {% for item, help_text in conclusion_help.items() %}
+      <div class="col-md-6 col-xl-3">
+        <div class="border rounded p-2 h-100">
+          <div class="fw-semibold">{{ item }}</div>
+          <div class="small text-muted">{{ help_text }}</div>
+        </div>
+      </div>
+      {% endfor %}
     </div>
     <form class="row g-3">
       <div class="col-md-3">
@@ -34,14 +44,6 @@
           <option value="">全部结论</option>
           {% for item in conclusions %}
           <option value="{{ item }}" {% if selected_conclusion == item %}selected{% endif %}>{{ item }}</option>
-          {% endfor %}
-        </select>
-      </div>
-      <div class="col-md-3">
-        <select name="risk_level" class="form-select">
-          <option value="">全部风险等级</option>
-          {% for item in risk_levels %}
-          <option value="{{ item }}" {% if selected_risk == item %}selected{% endif %}>{{ item }}</option>
           {% endfor %}
         </select>
       </div>
@@ -62,7 +64,6 @@
           <th>维度</th>
           <th>命中</th>
           <th>结论</th>
-          <th>风险</th>
           <th>问题描述</th>
           <th>命中原文</th>
           <th>建议</th>
@@ -70,19 +71,19 @@
       </thead>
       <tbody>
         {% for result in results %}
+        {% set conclusion_label = conclusion_labels.get(result.conclusion, result.conclusion) %}
         <tr>
           <td>{{ result.point_code }}</td>
           <td>{{ result.point_name }}</td>
           <td>{{ result.dimension }}</td>
           <td>{{ '是' if result.matched else '否' }}</td>
-          <td><span class="status-tag status-{{ result.conclusion }}">{{ result.conclusion }}</span></td>
-          <td>{{ result.risk_level or '-' }}</td>
+          <td><span class="status-tag status-{{ conclusion_label }}">{{ conclusion_label }}</span></td>
           <td>{{ result.problem or '-' }}</td>
           <td>{{ result.source_text or '-' }}</td>
           <td>{{ result.suggestion or '-' }}</td>
         </tr>
         {% else %}
-        <tr><td colspan="9" class="text-center text-muted py-4">当前筛选条件下暂无结果</td></tr>
+        <tr><td colspan="8" class="text-center text-muted py-4">当前筛选条件下暂无结果</td></tr>
         {% endfor %}
       </tbody>
     </table>

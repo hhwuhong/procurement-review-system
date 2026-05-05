@@ -1,140 +1,256 @@
 {% extends "base.html" %}
 {% block content %}
-<div class="d-flex justify-content-between align-items-center mb-3">
-  <div>
-    <h3 class="h5 mb-1">采购项目仪表盘</h3>
-    <div class="text-muted">按三类采购项目展示项目数量、流转进度与最近项目。</div>
-  </div>
-  <div class="d-flex gap-2">
-    <a href="{{ url_for('projects.create_project') }}" class="btn btn-primary">手动新建项目</a>
-    <a href="{{ url_for('projects.import_excel') }}" class="btn btn-outline-secondary">Excel 导入</a>
-  </div>
-</div>
+<div class="dashboard-workspace">
+  <section class="dash-hero mb-4">
+    <div class="dash-hero-main">
+      <div>
+        <h1 class="dash-title">首页</h1>
+      </div>
+      <div class="dash-actions">
+        <a href="{{ url_for('projects.create_project') }}" class="btn btn-primary">
+          <i class="bi bi-plus-lg me-1"></i>手动新建项目
+        </a>
+        <a href="{{ url_for('projects.import_excel') }}" class="btn btn-outline-secondary">
+          <i class="bi bi-file-earmark-arrow-up me-1"></i>Excel 导入
+        </a>
+      </div>
+    </div>
 
-<div class="card mb-3">
-  <div class="card-body">
-    <form class="row g-3">
-      <div class="col-md-3">
-        <select class="form-select" name="procurement_type">
-          <option value="">全部采购类型</option>
-          {% for key, label in procurement_type_labels.items() %}
-          <option value="{{ key }}" {% if filters.procurement_type == key %}selected{% endif %}>{{ label }}</option>
-          {% endfor %}
-        </select>
+    <form class="dash-filter-grid mt-4">
+      <select class="form-select" name="procurement_type" aria-label="项目类型">
+        <option value="">全部项目类型</option>
+        {% for key, label in procurement_type_labels.items() %}
+        <option value="{{ key }}" {% if filters.procurement_type == key %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+      <select class="form-select" name="status" aria-label="项目状态">
+        <option value="">全部项目状态</option>
+        {% for key, label in status_labels.items() %}
+        <option value="{{ key }}" {% if filters.status == key %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+      <select class="form-select" name="source_type" aria-label="来源">
+        <option value="">全部来源</option>
+        {% for key, label in source_type_labels.items() %}
+        <option value="{{ key }}" {% if filters.source_type == key %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+      <div class="dash-date-range">
+        <input type="date" class="form-control" name="date_from" value="{{ filters.date_from }}" aria-label="开始日期">
+        <span>至</span>
+        <input type="date" class="form-control" name="date_to" value="{{ filters.date_to }}" aria-label="结束日期">
       </div>
-      <div class="col-md-3">
-        <select class="form-select" name="status">
-          <option value="">全部状态</option>
-          {% for key, label in status_labels.items() %}
-          <option value="{{ key }}" {% if filters.status == key %}selected{% endif %}>{{ label }}</option>
-          {% endfor %}
-        </select>
-      </div>
-      <div class="col-md-2">
-        <select class="form-select" name="source_type">
-          <option value="">全部来源</option>
-          {% for key, label in source_type_labels.items() %}
-          <option value="{{ key }}" {% if filters.source_type == key %}selected{% endif %}>{{ label }}</option>
-          {% endfor %}
-        </select>
-      </div>
-      <div class="col-md-2"><input type="date" class="form-control" name="date_from" value="{{ filters.date_from }}"></div>
-      <div class="col-md-2"><input type="date" class="form-control" name="date_to" value="{{ filters.date_to }}"></div>
-      <div class="col-12 text-end">
-        <button class="btn btn-outline-primary">筛选</button>
-      </div>
+      <button class="btn btn-outline-primary">
+        <i class="bi bi-funnel me-1"></i>筛选
+      </button>
     </form>
-  </div>
-</div>
+  </section>
 
-<div class="row g-3 mb-4">
-  <div class="col-md-4"><div class="card stat-card"><div class="card-body"><div class="stat-label">库内供应商项目数</div><div class="stat-value">{{ stats.cards.internal_supplier }}</div></div></div></div>
-  <div class="col-md-4"><div class="card stat-card"><div class="card-body"><div class="stat-label">公开招标项目数</div><div class="stat-value">{{ stats.cards.public_bidding }}</div></div></div></div>
-  <div class="col-md-4"><div class="card stat-card danger"><div class="card-body"><div class="stat-label">电商采购项目数</div><div class="stat-value">{{ stats.cards.ecommerce }}</div></div></div></div>
-</div>
-
-<div class="row g-3">
-  <div class="col-lg-6">
-    <div class="card">
-      <div class="card-header">AI 辅助问题维度分布</div>
-      <div class="card-body"><canvas id="dimensionChart" height="240"></canvas></div>
+  <section class="dash-kpi-grid mb-4" aria-label="总体采购项目概览">
+    {% set overview_cards = [
+      ('项目总数', stats.overview.total, 'primary'),
+      ('进行中项目', stats.overview.in_progress, 'info'),
+      ('已完成项目', stats.overview.completed, 'success'),
+      ('待处理项目', stats.overview.pending, 'warning'),
+      ('AI评审中', stats.overview.ai_reviewing, 'blue'),
+      ('重点关注', stats.overview.high_risk, 'danger')
+    ] %}
+    {% for label, value, tone in overview_cards %}
+    <div class="dash-kpi-card {{ tone }}">
+      <div class="dash-kpi-label">{{ label }}</div>
+      <div class="dash-kpi-value">{{ value }}</div>
     </div>
-  </div>
-  <div class="col-lg-6">
-    <div class="card">
-      <div class="card-header">项目总量概览</div>
-      <div class="card-body d-flex align-items-center justify-content-center">
-        <div class="text-center">
-          <div class="display-6 fw-bold">{{ stats.total_projects }}</div>
-          <div class="text-muted">当前筛选条件下项目总数</div>
+    {% endfor %}
+  </section>
+
+  <section class="dash-type-grid mb-4" aria-label="分类采购项目概览">
+    {% for key, item in stats.type_summaries.items() %}
+    <article class="dash-type-card type-{{ key }}">
+      <div class="dash-card-head">
+        <div>
+          <h2 class="dash-card-title">{{ item.label }}项目</h2>
+        </div>
+        <span class="dash-share-badge">{{ item.share }}%</span>
+      </div>
+      <div class="dash-type-stats">
+        <div><span>总数</span><strong>{{ item.total }}</strong></div>
+        <div><span>进行中</span><strong>{{ item.in_progress }}</strong></div>
+        <div><span>已完成</span><strong>{{ item.completed }}</strong></div>
+        <div><span>待处理</span><strong>{{ item.pending }}</strong></div>
+      </div>
+      <div class="dash-progress" aria-label="完成率 {{ item.completion_rate }}%">
+        <span style="width: {{ item.completion_rate }}%"></span>
+      </div>
+      <div class="dash-card-foot">
+        <span>完成率 {{ item.completion_rate }}%</span>
+        <a href="{{ url_for('projects.list_projects', procurement_type=key) }}">查看详情</a>
+      </div>
+    </article>
+    {% endfor %}
+  </section>
+
+  <section class="dash-chart-grid mb-4">
+    <div class="dash-panel">
+      <div class="dash-card-head">
+        <div>
+          <h2 class="dash-card-title">项目状态分布</h2>
         </div>
       </div>
-    </div>
-  </div>
-</div>
-
-<div class="row g-3 mt-1">
-  {% for procurement_type, project_list in stats.grouped_projects.items() %}
-  <div class="col-12">
-    <div class="card">
-      <div class="card-header d-flex justify-content-between">
-        <span>{{ procurement_type_labels[procurement_type] }}进度统计</span>
-        <span class="text-muted small">最近 10 个项目</span>
-      </div>
-      <div class="card-body">
-        <div class="d-flex flex-wrap gap-2 mb-3">
-          {% for status_key, status_label in status_labels.items() %}
-          <span class="badge text-bg-light border">{{ status_label }} {{ stats.status_breakdown[procurement_type][status_key] }}</span>
+      <div class="dash-chart-row">
+        <div class="dash-chart-box"><canvas id="statusDistributionChart"></canvas></div>
+        <div class="dash-status-list">
+          {% for row in stats.status_rows %}
+          <div class="dash-status-row">
+            <span>{{ row.label }}</span>
+            <div class="dash-status-bar"><span style="width: {{ row.percent }}%"></span></div>
+            <strong>{{ row.count }}</strong>
+          </div>
+          {% else %}
+          <div class="dash-empty">当前筛选条件下暂无状态数据。</div>
           {% endfor %}
         </div>
-        <div class="table-responsive">
-          <table class="table table-sm align-middle mb-0">
-            <thead>
-              <tr>
-                <th>项目编号</th>
-                <th>项目名称</th>
-                <th>立项人/经办人</th>
-                <th>立项时间/申请时间</th>
-                <th>当前状态</th>
-                <th>当前处理节点</th>
-                <th></th>
-              </tr>
-            </thead>
-            <tbody>
-              {% for project in project_list %}
-              <tr>
-                <td>{{ project.project_code }}</td>
-                <td>{{ project.display_name }}</td>
-                <td>{{ project.applicant or project.operator_name }}</td>
-                <td>{{ project.project_date.strftime('%Y-%m-%d %H:%M') if project.project_date else '-' }}</td>
-                <td>{{ project.status }}</td>
-                <td>{{ project.current_node }}</td>
-                <td><a href="{{ url_for('projects.project_detail', project_id=project.id) }}" class="btn btn-sm btn-outline-primary">详情</a></td>
-              </tr>
-              {% else %}
-              <tr><td colspan="7" class="text-center text-muted">暂无项目</td></tr>
-              {% endfor %}
-            </tbody>
-          </table>
-        </div>
       </div>
     </div>
-  </div>
-  {% endfor %}
+
+    <div class="dash-panel">
+      <div class="dash-card-head">
+        <div>
+          <h2 class="dash-card-title">分类项目对比</h2>
+        </div>
+      </div>
+      <div class="dash-chart-box wide"><canvas id="typeCompareChart"></canvas></div>
+      <div class="dash-type-legend">
+        {% for row in stats.type_compare %}
+        <div>
+          <span>{{ row.label }}</span>
+          <strong>{{ row.total }}</strong>
+          <em>完成率 {{ row.completion_rate }}%</em>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+  </section>
+
+  <section class="dash-panel">
+    <div class="dash-card-head align-items-center">
+      <div>
+        <h2 class="dash-card-title">关键待办 / 最近项目</h2>
+      </div>
+      <div class="dash-tabs" role="tablist" aria-label="项目列表切换">
+        <button class="dash-tab active" type="button" data-dashboard-tab="recent">最近项目</button>
+        <button class="dash-tab" type="button" data-dashboard-tab="pending">待处理项目</button>
+        <button class="dash-tab" type="button" data-dashboard-tab="mine">我负责的项目</button>
+      </div>
+    </div>
+
+    {% for tab_key, project_list in stats.table_projects.items() %}
+    <div class="dash-table-panel {% if tab_key != 'recent' %}d-none{% endif %}" data-dashboard-panel="{{ tab_key }}">
+      <div class="table-responsive">
+        <table class="table dash-table align-middle mb-0">
+          <thead>
+            <tr>
+              <th>项目编号</th>
+              <th>项目名称</th>
+              <th>项目类型</th>
+              <th>负责人</th>
+              <th>申请时间</th>
+              <th>当前状态</th>
+              <th>当前节点</th>
+              <th class="text-end">操作</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for project in project_list %}
+            <tr>
+              <td class="text-muted">{{ project.project_code }}</td>
+              <td class="fw-semibold">{{ project.display_name }}</td>
+              <td>{{ procurement_type_labels.get(project.procurement_type, project.procurement_type) }}</td>
+              <td>{{ project.applicant or project.operator_name or '-' }}</td>
+              <td>{{ project.project_date.strftime('%Y-%m-%d %H:%M') if project.project_date else '-' }}</td>
+              <td><span class="dash-status-pill">{{ workflow_status_map.get(project.current_status, project.status) }}</span></td>
+              <td>{{ project.current_node or '-' }}</td>
+              <td class="text-end"><a href="{{ url_for('projects.project_detail', project_id=project.id) }}" class="btn btn-sm btn-outline-primary">详情</a></td>
+            </tr>
+            {% else %}
+            <tr><td colspan="8" class="text-center text-muted py-4">暂无项目</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+    {% endfor %}
+
+    <div class="dash-more">
+      <a href="{{ url_for('projects.list_projects') }}">查看更多项目</a>
+    </div>
+  </section>
 </div>
 {% endblock %}
+
 {% block scripts %}
-<script id="dashboardDimensionLabels" type="application/json">{{ stats.dimension_labels | tojson }}</script>
-<script id="dashboardDimensionValues" type="application/json">{{ stats.dimension_values | tojson }}</script>
+<script id="dashboardStatusRows" type="application/json">{{ stats.status_rows | tojson }}</script>
+<script id="dashboardTypeCompare" type="application/json">{{ stats.type_compare | tojson }}</script>
 <script>
-const dashboardDimensionLabels = JSON.parse(document.getElementById('dashboardDimensionLabels').textContent);
-const dashboardDimensionValues = JSON.parse(document.getElementById('dashboardDimensionValues').textContent);
-new Chart(document.getElementById('dimensionChart'), {
-  type: 'bar',
-  data: {
-    labels: dashboardDimensionLabels,
-    datasets: [{ label: '问题数量', data: dashboardDimensionValues, backgroundColor: '#1d4ed8' }]
+const statusRows = JSON.parse(document.getElementById("dashboardStatusRows").textContent);
+const typeCompare = JSON.parse(document.getElementById("dashboardTypeCompare").textContent);
+
+const chartColors = ["#1b74b9", "#16a34a", "#f59e0b", "#dc2626", "#64748b", "#38bdf8", "#94a3b8", "#0f766e"];
+
+if (window.Chart) {
+  const statusCanvas = document.getElementById("statusDistributionChart");
+  if (statusCanvas && statusRows.length) {
+    new Chart(statusCanvas, {
+      type: "doughnut",
+      data: {
+        labels: statusRows.map((item) => item.label),
+        datasets: [{
+          data: statusRows.map((item) => item.count),
+          backgroundColor: chartColors,
+          borderWidth: 0
+        }]
+      },
+      options: {
+        cutout: "68%",
+        plugins: { legend: { display: false } },
+        maintainAspectRatio: false
+      }
+    });
   }
+
+  const typeCanvas = document.getElementById("typeCompareChart");
+  if (typeCanvas && typeCompare.length) {
+    new Chart(typeCanvas, {
+      type: "bar",
+      data: {
+        labels: typeCompare.map((item) => item.label),
+        datasets: [{
+          label: "项目数量",
+          data: typeCompare.map((item) => item.total),
+          backgroundColor: ["#1b74b9", "#16a34a", "#f59e0b"],
+          borderRadius: 6,
+          maxBarThickness: 42
+        }]
+      },
+      options: {
+        plugins: { legend: { display: false } },
+        scales: {
+          x: { grid: { display: false } },
+          y: { beginAtZero: true, ticks: { precision: 0 } }
+        },
+        maintainAspectRatio: false
+      }
+    });
+  }
+}
+
+document.querySelectorAll("[data-dashboard-tab]").forEach((button) => {
+  button.addEventListener("click", () => {
+    const target = button.dataset.dashboardTab;
+    document.querySelectorAll("[data-dashboard-tab]").forEach((item) => item.classList.toggle("active", item === button));
+    document.querySelectorAll("[data-dashboard-panel]").forEach((panel) => {
+      panel.classList.toggle("d-none", panel.dataset.dashboardPanel !== target);
+    });
+  });
 });
 </script>
 {% endblock %}

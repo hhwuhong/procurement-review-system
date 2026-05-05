@@ -6,37 +6,15 @@
     <div class="text-muted">{{ project.display_name }} / {{ project.project_code }}</div>
   </div>
   <div class="d-flex gap-2">
-    <a href="{{ url_for('projects.ai_pre_review_document', project_id=project.id) }}" class="btn btn-outline-dark">查看带高亮文件</a>
-    <a href="{{ url_for('projects.project_detail', project_id=project.id) }}" class="btn btn-outline-secondary">返回详情</a>
+    <a href="{{ url_for('projects.ai_pre_review_document', project_id=project.id) }}" class="btn btn-outline-primary">查看高亮正文</a>
+    <a href="{{ url_for('projects.project_detail', project_id=project.id) }}" class="btn btn-outline-secondary">返回</a>
   </div>
 </div>
 
 <div class="card mb-3">
   <div class="card-body">
-    {% if context.compliance_stats.total == 0 %}
-    <div class="alert alert-warning">没有配置合规点</div>
-    {% endif %}
-    <div class="row g-3">
-      <div class="col-lg-6">
-        <div><strong>AI 状态：</strong>{{ pre_review.status }}</div>
-        <div class="mt-2"><strong>综合结论：</strong>{{ pre_review.summary or '-' }}</div>
-        <div class="mt-2"><strong>总体风险等级：</strong>{{ pre_review.overall_risk_level or '-' }}</div>
-        <div class="mt-2"><strong>AI 建议：</strong>{{ pre_review.ai_suggestion or '-' }}</div>
-      </div>
-      <div class="col-lg-6">
-        <div class="row g-2">
-          <div class="col-6"><div class="border rounded p-2 bg-light">问题总数 {{ context.issue_stats.total }}</div></div>
-          <div class="col-6"><div class="border rounded p-2 bg-light text-danger">高风险 {{ context.issue_stats.high }}</div></div>
-          <div class="col-4"><div class="border rounded p-2 bg-light text-warning">财务 {{ context.issue_stats.finance }}</div></div>
-          <div class="col-4"><div class="border rounded p-2 bg-light text-danger">法规 {{ context.issue_stats.legal }}</div></div>
-          <div class="col-4"><div class="border rounded p-2 bg-light text-primary">审计 {{ context.issue_stats.audit }}</div></div>
-          <div class="col-3"><div class="border rounded p-2 bg-light text-success">通过 {{ context.compliance_stats.pass }}</div></div>
-          <div class="col-3"><div class="border rounded p-2 bg-light text-danger">不通过 {{ context.compliance_stats.fail }}</div></div>
-          <div class="col-3"><div class="border rounded p-2 bg-light text-warning">存疑 {{ context.compliance_stats.doubt }}</div></div>
-          <div class="col-3"><div class="border rounded p-2 bg-light text-secondary">未提及 {{ context.compliance_stats.unmentioned }}</div></div>
-        </div>
-      </div>
-    </div>
+    <div class="fw-semibold mb-2">总体意见</div>
+    <div>{{ pre_review.summary or '暂无摘要' }}</div>
   </div>
 </div>
 
@@ -49,63 +27,29 @@
 <div class="tab-content">
   {% for dimension, tab_id in {'财务':'finance','法规':'legal','审计':'audit'}.items() %}
   <div class="tab-pane fade {% if loop.first %}show active{% endif %}" id="tab-{{ tab_id }}">
-    <div class="card mb-3">
-      <div class="card-header d-flex justify-content-between">
-        <span>{{ dimension }} AI 初审问题</span>
-        <a href="{{ url_for('projects.ai_pre_review_document', project_id=project.id, dimension=dimension) }}" class="btn btn-sm btn-outline-secondary">查看本专业高亮</a>
+    <div class="card">
+      <div class="card-header d-flex justify-content-between align-items-center">
+        <span>{{ dimension }}需修改内容</span>
+        <a href="{{ url_for('projects.ai_pre_review_document', project_id=project.id, dimension=dimension) }}" class="btn btn-sm btn-outline-secondary">查看高亮</a>
       </div>
       <div class="table-responsive">
         <table class="table table-hover align-middle mb-0">
           <thead>
             <tr>
-              <th>合规点</th>
-              <th>章节</th>
-              <th>问题描述</th>
-              <th>风险</th>
-              <th>建议</th>
+              <th>需修改段落</th>
+              <th>对应合规点</th>
+              <th>修改建议</th>
             </tr>
           </thead>
           <tbody>
             {% for item in context.grouped_items[dimension] %}
             <tr>
-              <td>{{ item.point_code or '-' }} / {{ item.point_name or '-' }}</td>
-              <td>{{ item.section or '-' }}</td>
-              <td>{{ item.problem or '-' }}</td>
-              <td>{{ item.risk_level or '-' }}</td>
-              <td>{{ item.suggestion or '-' }}</td>
+              <td>{{ item.source_text or item.section or '-' }}</td>
+              <td>{{ item.point_code or '-' }} {{ item.point_name or '' }}</td>
+              <td>{{ item.suggestion or item.problem or '-' }}</td>
             </tr>
             {% else %}
-            <tr><td colspan="5" class="text-center text-muted py-4">暂无 {{ dimension }} AI 问题</td></tr>
-            {% endfor %}
-          </tbody>
-        </table>
-      </div>
-    </div>
-
-    <div class="card">
-      <div class="card-header">{{ dimension }} 合规点审查结果</div>
-      <div class="table-responsive">
-        <table class="table table-hover align-middle mb-0">
-          <thead>
-            <tr>
-              <th>编码</th>
-              <th>名称</th>
-              <th>结论</th>
-              <th>风险</th>
-              <th>问题描述</th>
-            </tr>
-          </thead>
-          <tbody>
-            {% for item in context.compliance_grouped[dimension] %}
-            <tr>
-              <td>{{ item.point_code }}</td>
-              <td>{{ item.point_name }}</td>
-              <td>{{ item.conclusion }}</td>
-              <td>{{ item.risk_level }}</td>
-              <td>{{ item.problem or '-' }}</td>
-            </tr>
-            {% else %}
-            <tr><td colspan="5" class="text-center text-muted py-4">暂无 {{ dimension }} 合规点结果</td></tr>
+            <tr><td colspan="3" class="text-center text-muted py-4">暂无需修改内容</td></tr>
             {% endfor %}
           </tbody>
         </table>

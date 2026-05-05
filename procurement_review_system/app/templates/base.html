@@ -14,24 +14,27 @@
     {% set current_endpoint = request.endpoint or '' %}
     <aside class="sidebar" id="appSidebar">
       <div class="sidebar-header">
-        <div class="sidebar-brand">{{ config.APP_NAME }}</div>
+        <div>
+          <div class="sidebar-brand">采购文件 AI 评审系统</div>
+        </div>
         <button class="btn btn-sm btn-outline-light sidebar-toggle" type="button" id="sidebarToggle" title="收缩/展开菜单">
           <i class="bi bi-layout-sidebar-inset"></i>
         </button>
       </div>
       <nav class="nav flex-column">
-        <a class="nav-link {% if current_endpoint.startswith('dashboard.index') %}active{% endif %}" href="{{ url_for('dashboard.index') }}"><i class="bi bi-speedometer2"></i><span class="nav-label">首页仪表盘</span></a>
-        <a class="nav-link {% if current_endpoint.startswith('dashboard.my_todos') %}active{% endif %}" href="{{ url_for('dashboard.my_todos') }}"><i class="bi bi-list-task"></i><span class="nav-label">我的待办</span></a>
-        <a class="nav-link {% if current_endpoint.startswith('projects.') %}active{% endif %}" href="{{ url_for('projects.list_projects') }}"><i class="bi bi-folder2-open"></i><span class="nav-label">项目管理</span></a>
+        <a class="nav-link {% if current_endpoint.startswith('dashboard.index') %}active{% endif %}" href="{{ url_for('dashboard.index') }}"><i class="bi bi-speedometer2"></i><span class="nav-label">首页</span></a>
+        <a class="nav-link {% if current_endpoint.startswith('projects.') or current_endpoint.startswith('reviews.') %}active{% endif %}" href="{{ url_for('projects.list_projects') }}"><i class="bi bi-file-earmark-text"></i><span class="nav-label">采购文件评审</span></a>
+        <a class="nav-link {% if current_endpoint.startswith('dashboard.my_todos') %}active{% endif %}" href="{{ url_for('dashboard.my_todos') }}"><i class="bi bi-clipboard-check"></i><span class="nav-label">我的待办</span></a>
         {% if g.current_user and (g.current_user.has_role('admin') or g.current_user.has_role('purchase_admin') or g.current_user.has_role('purchaser')) %}
         <a class="nav-link {% if current_endpoint == 'projects.import_excel' %}active{% endif %}" href="{{ url_for('projects.import_excel') }}"><i class="bi bi-file-earmark-arrow-up"></i><span class="nav-label">Excel 导入</span></a>
         <a class="nav-link {% if current_endpoint == 'projects.jdy_sync' %}active{% endif %}" href="{{ url_for('projects.jdy_sync') }}"><i class="bi bi-cloud-arrow-down"></i><span class="nav-label">简道云同步</span></a>
         {% endif %}
         {% if g.current_user and g.current_user.has_role('admin') %}
-        <a class="nav-link {% if current_endpoint.startswith('admin.llm_config') %}active{% endif %}" href="{{ url_for('admin.llm_configs') }}"><i class="bi bi-cpu"></i><span class="nav-label">大模型配置</span></a>
-        <a class="nav-link {% if current_endpoint.startswith('admin.compliance_point') or current_endpoint == 'admin.compliance_points' %}active{% endif %}" href="{{ url_for('admin.compliance_points') }}"><i class="bi bi-list-check"></i><span class="nav-label">合规点管理</span></a>
+        <a class="nav-link {% if current_endpoint.startswith('admin.compliance_point') or current_endpoint == 'admin.compliance_points' %}active{% endif %}" href="{{ url_for('admin.compliance_points') }}"><i class="bi bi-list-check"></i><span class="nav-label">合规点库</span></a>
+        <a class="nav-link {% if current_endpoint == 'admin.workflow_configs' %}active{% endif %}" href="{{ url_for('admin.workflow_configs') }}"><i class="bi bi-diagram-3"></i><span class="nav-label">流程配置</span></a>
+        <a class="nav-link {% if current_endpoint.startswith('admin.llm_config') %}active{% endif %}" href="{{ url_for('admin.llm_configs') }}"><i class="bi bi-cpu"></i><span class="nav-label">提示词配置</span></a>
         <a class="nav-link {% if current_endpoint.startswith('admin.user_') or current_endpoint == 'admin.user_list' %}active{% endif %}" href="{{ url_for('admin.user_list') }}"><i class="bi bi-people"></i><span class="nav-label">用户管理</span></a>
-        <a class="nav-link {% if current_endpoint == 'admin.logs' %}active{% endif %}" href="{{ url_for('admin.logs') }}"><i class="bi bi-journal-text"></i><span class="nav-label">日志中心</span></a>
+        <a class="nav-link {% if current_endpoint == 'admin.logs' %}active{% endif %}" href="{{ url_for('admin.logs') }}"><i class="bi bi-journal-text"></i><span class="nav-label">系统日志</span></a>
         <a class="nav-link {% if current_endpoint == 'admin.settings' %}active{% endif %}" href="{{ url_for('admin.settings') }}"><i class="bi bi-sliders"></i><span class="nav-label">系统配置</span></a>
         {% endif %}
       </nav>
@@ -40,14 +43,17 @@
     <main class="main-content">
       {% if session.get('user_id') %}
       <header class="topbar">
-        <div class="fw-semibold">{{ title or config.APP_NAME }}</div>
-        <div>
-          <span class="text-muted me-3">当前用户：{{ g.current_user.full_name if g.current_user else session.get('username') }}</span>
+        <div class="topbar-actions">
+          <form class="topbar-search" method="get" action="{{ url_for('projects.list_projects') }}">
+            <i class="bi bi-search"></i>
+            <input type="search" name="keyword" placeholder="搜索项目编号、项目名称" value="{{ request.args.get('keyword', '') }}">
+          </form>
+          <span class="topbar-user">{{ g.current_user.full_name if g.current_user else session.get('username') }}</span>
           <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('auth.logout') }}">退出</a>
         </div>
       </header>
       {% endif %}
-      <div class="container-fluid py-4">
+      <div class="container-fluid app-container py-4">
         {% with messages = get_flashed_messages(with_categories=true) %}
           {% if messages %}
             {% for category, message in messages %}
@@ -89,7 +95,7 @@
           </div>
         </div>
         <div class="modal-footer">
-          <span class="small text-muted me-auto" id="aiStreamFooterHint">执行中请勿关闭页面。</span>
+          <span class="small text-muted me-auto" id="aiStreamFooterHint"></span>
           <a href="#" class="btn btn-outline-primary d-none" id="aiStreamResultLink">查看结果</a>
           <button type="button" class="btn btn-light" id="aiStreamDismissButton" data-bs-dismiss="modal" disabled>关闭</button>
         </div>

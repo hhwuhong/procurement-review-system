@@ -1,5 +1,4 @@
 import json
-from pathlib import Path
 from typing import Optional
 
 from flask import current_app
@@ -17,21 +16,21 @@ from app.services.annotation_service import AnnotationService
 from app.services.comparison_service import compare_reviews
 from app.services.compliance_service import ComplianceService
 from app.services.file_service import FileService
-from app.services.llm_client import LLMClient
 from app.services.parser_service import DocumentParser
+from app.services.procurement_review_service import ProcurementReviewService
+from app.utils.constants import normalize_compliance_conclusion
 
 
 class ReviewService:
     def __init__(self):
         self.parser = DocumentParser(current_app.config["DOCUMENT_MAX_TEXT_LENGTH"])
-        self.llm_client = LLMClient()
-        prompt_dir = Path(current_app.root_path) / "prompts"
-        self.system_prompt = (prompt_dir / "review_system_prompt.txt").read_text(encoding="utf-8")
-        self.user_prompt_tpl = (prompt_dir / "review_user_prompt.txt").read_text(encoding="utf-8")
+        self.procurement_review_service = ProcurementReviewService()
 
     def ensure_parsed(self, file_record: ProjectFile) -> ParsedDocument:
         if file_record.parsed_document and file_record.parsed_document.text_content:
-            return file_record.parsed_document
+            warnings = json.loads(file_record.parsed_document.warnings_json or "[]")
+            if not any("截断" in str(item) for item in warnings):
+                return file_record.parsed_document
         return self.parser.parse(file_record)
 
     def start_review(self, project: Project, user_id: int, review_type: str = "初审", source_batch_id: Optional[int] = None):
@@ -56,7 +55,13 @@ class ReviewService:
         db.session.commit()
 
         try:
-            result = self._invoke_review(project, parsed.text_content, compliance_points, review_type=review_type)
+            result = self._invoke_review(
+                project,
+                parsed.text_content,
+                compliance_points,
+                review_type=review_type,
+                file_name=current_file.original_filename,
+            )
             self._persist_result(batch, parsed, result, compliance_points)
             batch.status = "成功"
             if review_type == "复审":
@@ -71,25 +76,22 @@ class ReviewService:
             raise
         return batch
 
-    def _invoke_review(self, project: Project, text: str, compliance_points: list, *, review_type: str = "初审"):
-        compliance_points_block = self._build_compliance_points_block(compliance_points)
-        user_prompt = self.user_prompt_tpl.format(
-            project_name=project.name,
-            project_code=project.project_code,
-            procurement_method=project.procurement_method,
-            project_category=project.project_category,
-            department=project.department,
-            compliance_points_block=compliance_points_block,
-            document_text=text,
+    def _invoke_review(
+        self,
+        project: Project,
+        text: str,
+        compliance_points: list,
+        *,
+        review_type: str = "初审",
+        file_name: str = "",
+    ):
+        return self.procurement_review_service.review_document(
+            project,
+            text,
+            compliance_points,
+            review_type=review_type,
+            file_name=file_name,
         )
-        last_error = None
-        for _ in range(2):
-            try:
-                request_mode = "AI复审" if review_type == "复审" else "AI评审"
-                return self.llm_client.review_text(self.system_prompt, user_prompt, request_mode=request_mode)
-            except Exception as exc:  # noqa: BLE001
-                last_error = exc
-        raise RuntimeError(f"智能评审失败：{last_error}")
 
     def _persist_result(self, batch: ReviewBatch, parsed: ParsedDocument, result: dict, compliance_points: list):
         batch.summary = str(result.get("summary", "")).strip()
@@ -189,12 +191,10 @@ class ReviewService:
             if point_code and point_code in points_by_code and point_code not in review_map:
                 review_map[point_code] = item
 
-        stats = {"通过": 0, "不通过": 0, "存疑": 0, "未提及": 0}
+        stats = {"符合要求": 0, "建议修改": 0, "需人工确认": 0, "建议补充": 0}
         for point in compliance_points:
             item = review_map.get(point.point_code, {})
-            conclusion = str(item.get("conclusion", "未提及")).strip()
-            if conclusion not in stats:
-                conclusion = "未提及"
+            conclusion = normalize_compliance_conclusion(item.get("conclusion", "需人工确认"))
             risk_level = str(item.get("risk_level", point.risk_level_default or "中")).strip()
             if risk_level not in {"高", "中", "低"}:
                 risk_level = point.risk_level_default or "中"
@@ -219,34 +219,7 @@ class ReviewService:
             stats[conclusion] += 1
 
         batch.compliance_total_count = len(compliance_points)
-        batch.compliance_pass_count = stats["通过"]
-        batch.compliance_fail_count = stats["不通过"]
-        batch.compliance_doubt_count = stats["存疑"]
-        batch.compliance_unmentioned_count = stats["未提及"]
-
-    @staticmethod
-    def _build_compliance_points_block(compliance_points: list) -> str:
-        if not compliance_points:
-            return "当前项目未匹配到启用的合规点，请先按通用规则审查，并将 compliance_reviews 返回空数组。"
-        blocks = []
-        for index, point in enumerate(compliance_points, start=1):
-            blocks.append(
-                "\n".join(
-                    [
-                        f"{index}. 编码：{point.point_code}",
-                        f"   名称：{point.point_name}",
-                        f"   维度：{point.dimension}",
-                        f"   分类：{point.category or '未分类'}",
-                        f"   适用采购方式：{point.applicable_procurement_type or '全部'}",
-                        f"   适用项目类别：{point.applicable_project_type or '全部'}",
-                        f"   检查内容：{point.check_content}",
-                        f"   审查关注点：{point.review_focus or '无'}",
-                        f"   依据：{point.basis_reference or '依据不足，建议人工确认'}",
-                        f"   提示：{point.prompt_hint or '无'}",
-                        f"   默认风险等级：{point.risk_level_default}",
-                        f"   默认必须整改：{'是' if point.required_fix_default else '否'}",
-                        f"   关键词：{point.keywords or '无'}",
-                    ]
-                )
-            )
-        return "\n\n".join(blocks)
+        batch.compliance_pass_count = stats["符合要求"]
+        batch.compliance_fail_count = stats["建议修改"]
+        batch.compliance_doubt_count = stats["需人工确认"]
+        batch.compliance_unmentioned_count = stats["建议补充"]

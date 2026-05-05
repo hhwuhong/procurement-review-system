@@ -1,17 +1,39 @@
 {% extends "base.html" %}
 {% block content %}
-<div class="card">
-  <div class="card-header">采购员修改与重新提交</div>
+<div class="card mb-3">
+  <div class="card-header">上传修订版采购文件</div>
   <div class="card-body">
     <div class="mb-3 text-muted">{{ project.display_name }} / {{ project.project_code }}</div>
+    <form method="post" action="{{ url_for('projects.upload_file', project_id=project.id) }}" enctype="multipart/form-data" class="row g-2 align-items-end">
+      <input type="hidden" name="file_type" value="revision">
+      <div class="col-md-9">
+        <label class="form-label">修订版文件</label>
+        <input type="file" name="file" class="form-control" required>
+      </div>
+      <div class="col-md-3 d-grid">
+        <button class="btn btn-primary">上传修订版</button>
+      </div>
+    </form>
+    {% if current_review_file %}
+    <div class="border rounded p-3 bg-light-subtle mt-3">
+      <div class="fw-semibold">{{ current_review_file.original_filename }}</div>
+      <div class="small text-muted">V{{ current_review_file.version_no }} / {{ current_review_file.created_at.strftime('%Y-%m-%d %H:%M') }}</div>
+    </div>
+    {% endif %}
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-header">提交修改完成</div>
+  <div class="card-body">
     <form method="post" class="row g-3">
       <div class="col-12">
         <label class="form-label">修改说明</label>
-        <textarea name="remarks" class="form-control" rows="5" placeholder="请说明已根据财务/法规/审计意见完成哪些修改。"></textarea>
+        <textarea name="remarks" class="form-control" rows="5" placeholder="请说明已完成的修改。"></textarea>
       </div>
       <div class="col-12">
         <button class="btn btn-primary">提交修改完成</button>
-        <a href="{{ url_for('projects.project_detail', project_id=project.id) }}" class="btn btn-outline-secondary">返回详情</a>
+        <a href="{{ url_for('projects.project_detail', project_id=project.id) }}" class="btn btn-outline-secondary">返回</a>
       </div>
     </form>
   </div>

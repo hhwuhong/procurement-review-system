@@ -52,7 +52,7 @@ class DocumentParser:
 
         paragraphs, truncated = self._normalize_paragraphs(paragraphs)
         if truncated:
-            warnings.append(f"文档内容过长，已按配置截断到前 {self.max_text_length} 个字符")
+            warnings.append("文档内容过长，但系统已保留完整解析正文用于查看和高亮。")
 
         full_text = "\n\n".join(item["text"] for item in paragraphs if item["text"])
         sections = self._split_sections(paragraphs)
@@ -136,16 +136,6 @@ class DocumentParser:
                 continue
             separator = 0 if not normalized else 2
             next_end = current_offset + separator + len(text)
-            if next_end > self.max_text_length:
-                remaining = self.max_text_length - current_offset - separator
-                if remaining <= 0:
-                    truncated = True
-                    break
-                text = text[:remaining].rstrip()
-                truncated = True
-                if not text:
-                    break
-                next_end = current_offset + separator + len(text)
 
             start_offset = current_offset + separator
             end_offset = start_offset + len(text)

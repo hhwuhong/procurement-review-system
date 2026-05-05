@@ -3,6 +3,8 @@ from io import BytesIO
 from openpyxl import Workbook
 from openpyxl.styles import Font
 
+from app.utils.constants import normalize_compliance_conclusion
+
 
 class ExportService:
     @staticmethod
@@ -18,7 +20,6 @@ class ExportService:
             "段落序号",
             "页码",
             "问题描述",
-            "风险等级",
             "依据说明",
             "修改建议",
             "是否必须整改",
@@ -40,7 +41,6 @@ class ExportService:
                     issue.paragraph_index,
                     issue.page_no,
                     issue.problem,
-                    issue.risk_level,
                     issue.basis,
                     issue.suggestion,
                     "是" if issue.required_fix else "否",
@@ -75,7 +75,6 @@ class ExportService:
             "命中原文",
             "审查结论",
             "问题描述",
-            "风险等级",
             "依据说明",
             "修改建议",
             "是否必须整改",
@@ -93,9 +92,8 @@ class ExportService:
                     result.dimension,
                     "是" if result.matched else "否",
                     result.source_text,
-                    result.conclusion,
+                    normalize_compliance_conclusion(result.conclusion),
                     result.problem,
-                    result.risk_level,
                     result.basis,
                     result.suggestion,
                     "是" if result.required_fix else "否",
@@ -112,13 +110,13 @@ class ExportService:
         meta["B3"] = batch.batch_no
         meta["A4"] = "合规点总数"
         meta["B4"] = batch.compliance_total_count
-        meta["A5"] = "通过数"
+        meta["A5"] = "符合要求数"
         meta["B5"] = batch.compliance_pass_count
-        meta["A6"] = "不通过数"
+        meta["A6"] = "建议修改数"
         meta["B6"] = batch.compliance_fail_count
-        meta["A7"] = "存疑数"
+        meta["A7"] = "需人工确认数"
         meta["B7"] = batch.compliance_doubt_count
-        meta["A8"] = "未提及数"
+        meta["A8"] = "建议补充数"
         meta["B8"] = batch.compliance_unmentioned_count
 
         output = BytesIO()

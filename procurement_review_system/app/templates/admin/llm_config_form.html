@@ -15,15 +15,11 @@
       <div class="col-md-4">
         <label class="form-label">模型编码</label>
         <input type="text" name="model" class="form-control" value="{{ request.form.get('model', config_item.model if config_item else default_model) }}" required>
-        <div class="form-text">当前接口采用 DashScope 兼容 Chat Completions 格式，默认模型为 `{{ default_model }}`。若填写旧写法如 `Qwen3.6`，系统会自动规范为兼容接口可识别的模型编码。</div>
       </div>
 
       <div class="col-md-8">
         <label class="form-label">接口地址（Base URL）</label>
         <input type="text" name="base_url" class="form-control" value="{{ request.form.get('base_url', config_item.base_url if config_item else default_base_url) }}" placeholder="{{ default_base_url }}" required>
-        <div class="form-text">
-          推荐填写 OpenAI 兼容模式的 Base URL，例如 `{{ default_base_url }}`。如果你填写的是 `.../v1` 或 `.../compatible-mode/v1` 这类 SDK 风格地址，系统会自动补齐为 `/chat/completions`；如果你已经填写了完整 endpoint，则会直接使用该地址。
-        </div>
       </div>
       <div class="col-md-2">
         <label class="form-label">超时时间（秒）</label>
@@ -37,16 +33,10 @@
       <div class="col-md-8">
         <label class="form-label">API Key</label>
         <input type="password" name="api_key" class="form-control" minlength="16" pattern="^(?!Bearer\\s).{16,}$" placeholder="{% if config_item %}留空表示沿用原值{% else %}请输入 API Key{% endif %}" {% if not config_item %}required{% endif %}>
-        {% if config_item %}
-        <div class="form-text">当前已配置：{{ config_item.masked_api_key }}。如需修改，请重新输入新的 API Key。服务端会使用系统密钥加密后再保存到数据库。</div>
-        {% else %}
-        <div class="form-text">API Key 不得包含 `Bearer ` 前缀。提交后服务端会使用系统密钥加密后再保存到数据库；生产环境需通过 HTTPS 提交。</div>
-        {% endif %}
       </div>
       <div class="col-md-4">
         <label class="form-label">Max Tokens</label>
         <input type="number" name="max_tokens" min="1" class="form-control" value="{{ request.form.get('max_tokens', config_item.max_tokens if config_item and config_item.max_tokens is not none else default_max_tokens) }}">
-        <div class="form-text">默认 `{{ default_max_tokens }}`，请求体将以 `max_tokens` 字段发送。阿里云兼容接口当前上限为 `65536`。AI 初步评审、AI 评审、AI 复审会按系统策略进一步收敛到更保守的输出上限，以降低超时风险。</div>
       </div>
       <div class="col-md-4">
         <label class="form-label">是否启用</label>
@@ -54,10 +44,6 @@
           <option value="true" {% if config_item and config_item.enabled or not config_item %}selected{% endif %}>启用</option>
           <option value="false" {% if config_item and not config_item.enabled %}selected{% endif %}>停用</option>
         </select>
-        <div class="form-text">启用当前配置时，其他配置会自动停用。</div>
-      </div>
-      <div class="col-md-4">
-        <div class="form-text mt-4 pt-2">中国内地常用地址为 `https://dashscope.aliyuncs.com/compatible-mode/v1`；如使用国际站或其他兼容网关，请按实际可访问地址填写。系统将按 Chat Completions 协议发送 `model + messages + max_tokens + stream(false)`，并在兼容时附带 `temperature`。</div>
       </div>
 
       <div class="col-12">

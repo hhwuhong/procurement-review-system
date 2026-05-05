@@ -6,27 +6,28 @@
       <div class="card-header">我的待办</div>
       <div class="list-group list-group-flush">
         {% for project in todos.primary %}
-        <a class="list-group-item list-group-item-action" href="{{ url_for('projects.project_detail', project_id=project.id) }}">
+        <div class="list-group-item">
           <div class="d-flex justify-content-between">
             <strong>{{ project.display_name }}</strong>
-            <span class="badge text-bg-secondary">{{ project.status }}</span>
+            <span class="badge text-bg-secondary">{{ workflow_status_map.get(project.current_status, project.status) }}</span>
           </div>
           <div class="small text-muted mt-1">{{ project.project_code }} / {{ project.current_node }} / {{ project.project_date.strftime('%Y-%m-%d %H:%M') if project.project_date else '-' }}</div>
           {% set latest_pre_review = project.ai_pre_reviews|sort(attribute='id', reverse=True)|first %}
           {% if latest_pre_review and latest_pre_review.status == '成功' %}
           {% set ai_issue_items = latest_pre_review.items|selectattr('item_type', 'equalto', 'issue')|list %}
-          <div class="small mt-1 text-muted">AI 初审问题 {{ ai_issue_items|length }} 条 / 高风险 {{ ai_issue_items|selectattr('risk_level', 'equalto', '高')|list|length }} 条</div>
+          <div class="small mt-1 text-muted">AI 初审需修改内容 {{ ai_issue_items|length }} 条</div>
           {% endif %}
           <div class="mt-2">
             {% if g.current_user.has_role('finance_reviewer') %}
-            <span class="btn btn-sm btn-outline-primary">快速进入财务评审</span>
+            <a class="btn btn-sm btn-outline-primary" href="{{ url_for('projects.review_project', project_id=project.id, review_role='finance_reviewer') }}">快速进入财务评审</a>
             {% elif g.current_user.has_role('legal_reviewer') %}
-            <span class="btn btn-sm btn-outline-primary">快速进入法规评审</span>
+            <a class="btn btn-sm btn-outline-primary" href="{{ url_for('projects.review_project', project_id=project.id, review_role='legal_reviewer') }}">快速进入法规评审</a>
             {% elif g.current_user.has_role('audit_reviewer') %}
-            <span class="btn btn-sm btn-outline-primary">快速进入审计评审</span>
+            <a class="btn btn-sm btn-outline-primary" href="{{ url_for('projects.review_project', project_id=project.id, review_role='audit_reviewer') }}">快速进入审计评审</a>
             {% endif %}
+            <a class="btn btn-sm btn-link" href="{{ url_for('projects.project_detail', project_id=project.id) }}">查看详情</a>
           </div>
-        </a>
+        </div>
         {% else %}
         <div class="list-group-item text-muted">当前无待办任务</div>
         {% endfor %}
@@ -41,13 +42,13 @@
         <a class="list-group-item list-group-item-action" href="{{ url_for('projects.project_detail', project_id=project.id) }}">
           <div class="d-flex justify-content-between">
             <strong>{{ project.display_name }}</strong>
-            <span class="badge text-bg-light border">{{ project.status }}</span>
+            <span class="badge text-bg-light border">{{ workflow_status_map.get(project.current_status, project.status) }}</span>
           </div>
           <div class="small text-muted mt-1">{{ project.project_code }} / {{ project.current_node }}</div>
           {% set latest_pre_review = project.ai_pre_reviews|sort(attribute='id', reverse=True)|first %}
           {% if latest_pre_review and latest_pre_review.status == '成功' %}
           {% set ai_issue_items = latest_pre_review.items|selectattr('item_type', 'equalto', 'issue')|list %}
-          <div class="small mt-1 text-muted">AI 初审问题 {{ ai_issue_items|length }} 条 / 高风险 {{ ai_issue_items|selectattr('risk_level', 'equalto', '高')|list|length }} 条</div>
+          <div class="small mt-1 text-muted">AI 初审需修改内容 {{ ai_issue_items|length }} 条</div>
           {% endif %}
         </a>
         {% else %}

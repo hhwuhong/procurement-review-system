@@ -1,0 +1,36 @@
+<div class="modal fade" id="sendRevisionModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <form method="post" id="sendRevisionForm">
+        <div class="modal-header">
+          <h5 class="modal-title">发送修改</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="关闭"></button>
+        </div>
+        <div class="modal-body">
+          <input type="hidden" name="next" id="sendRevisionNext">
+          <div class="mb-3">
+            <label class="form-label">采购文件</label>
+            <input class="form-control" id="sendRevisionProjectName" readonly>
+          </div>
+          <div class="mb-3">
+            <label class="form-label">采购员</label>
+            <select name="purchaser_id" class="form-select" id="sendRevisionPurchaser" required>
+              <option value="">请选择采购员</option>
+              {% for purchaser in purchaser_options %}
+              <option value="{{ purchaser.id }}">{{ purchaser.full_name }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div>
+            <label class="form-label">备注</label>
+            <textarea name="remarks" class="form-control" rows="3"></textarea>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">取消</button>
+          <button type="submit" class="btn btn-primary">确认发送</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>

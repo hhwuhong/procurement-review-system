@@ -13,6 +13,8 @@ document.addEventListener("DOMContentLoaded", () => {
   initProjectListFilters();
   initProjectToolbarTools();
   initConfirmActions();
+  initSendRevisionModal();
+  initWorkflowPreview();
   initAiStreamForms();
   initAnnotationViewer();
 });
@@ -117,6 +119,71 @@ function initConfirmActions() {
   });
 }
 
+function initSendRevisionModal() {
+  const modalElement = document.getElementById("sendRevisionModal");
+  const form = document.getElementById("sendRevisionForm");
+  const projectNameInput = document.getElementById("sendRevisionProjectName");
+  const purchaserSelect = document.getElementById("sendRevisionPurchaser");
+  const nextInput = document.getElementById("sendRevisionNext");
+  if (!modalElement || !form || !projectNameInput || !purchaserSelect || !nextInput || typeof bootstrap === "undefined") {
+    return;
+  }
+
+  const modal = new bootstrap.Modal(modalElement);
+  document.querySelectorAll("[data-send-revision-trigger]").forEach((trigger) => {
+    trigger.addEventListener("click", () => {
+      form.action = trigger.dataset.action || "";
+      nextInput.value = trigger.dataset.next || "";
+      projectNameInput.value = trigger.dataset.projectName || "";
+      purchaserSelect.value = trigger.dataset.currentPurchaserId || "";
+      modal.show();
+    });
+  });
+}
+
+function initWorkflowPreview() {
+  document.querySelectorAll("[data-workflow-config-scope]").forEach((scope) => {
+    const preview = scope.querySelector("[data-workflow-preview]");
+    if (!preview) {
+      return;
+    }
+    const roleInputs = scope.querySelectorAll("input[name='enabled_review_roles']");
+    const confirmInput = scope.querySelector("input[name='require_admin_final_confirm']");
+    const roleNodes = preview.querySelectorAll("[data-workflow-role-node]");
+    const emptyRolesNode = preview.querySelector("[data-workflow-empty-roles]");
+    const confirmStage = preview.querySelector("[data-workflow-stage='admin_final_confirm']");
+
+    function refresh() {
+      const selectedRoles = new Set(
+        Array.from(roleInputs)
+          .filter((input) => input.checked)
+          .map((input) => input.value)
+      );
+
+      let visibleRoleCount = 0;
+      roleNodes.forEach((node) => {
+        const visible = selectedRoles.has(node.dataset.workflowRoleNode);
+        node.classList.toggle("d-none", !visible);
+        if (visible) {
+          visibleRoleCount += 1;
+        }
+      });
+      if (emptyRolesNode) {
+        emptyRolesNode.classList.toggle("d-none", visibleRoleCount > 0);
+      }
+      if (confirmStage && confirmInput) {
+        confirmStage.classList.toggle("d-none", !confirmInput.checked);
+      }
+    }
+
+    roleInputs.forEach((input) => input.addEventListener("change", refresh));
+    if (confirmInput) {
+      confirmInput.addEventListener("change", refresh);
+    }
+    refresh();
+  });
+}
+
 function initProjectListFilters() {
   const panel = document.getElementById("advancedProjectFilters");
   const toggle = document.getElementById("toggleAdvancedFilters");
@@ -214,12 +281,9 @@ function initAnnotationViewer() {
         (item) => `
           <div class="border-top pt-2 mt-2">
             <div><strong>所属维度：</strong>${escapeHtml(item.dimension || "-")}</div>
-            <div><strong>风险等级：</strong>${escapeHtml(item.risk_level || "-")}</div>
+            <div><strong>对应合规点：</strong>${escapeHtml(item.point_code || "-")} ${escapeHtml(item.point_name || "")}</div>
             <div><strong>问题描述：</strong>${escapeHtml(item.problem || "-")}</div>
-            <div><strong>依据说明：</strong>${escapeHtml(item.basis || "-")}</div>
             <div><strong>修改建议：</strong>${escapeHtml(item.suggestion || "-")}</div>
-            <div><strong>是否必须整改：</strong>${item.required_fix ? "是" : "否"}</div>
-            <div><strong>置信度：</strong>${Number(item.confidence || 0).toFixed(2)}</div>
           </div>
         `
       )
@@ -265,9 +329,11 @@ function initAnnotationViewer() {
       node.style.display = visible ? "" : "none";
     });
 
-    currentIndex = 0;
+    const hashAnnotationId = window.location.hash ? decodeURIComponent(window.location.hash.slice(1)) : "";
+    const hashIndex = visibleAnnotations.findIndex((item) => item.id === hashAnnotationId);
+    currentIndex = hashIndex >= 0 ? hashIndex : 0;
     if (visibleAnnotations.length) {
-      setActive(visibleAnnotations[0].id);
+      setActive(visibleAnnotations[currentIndex].id);
     } else {
       renderDetail(null);
     }

@@ -1,12 +1,26 @@
 {% extends "base.html" %}
 {% block content %}
 <div class="card mb-3">
-  <div class="card-header">文本解析预览 - {{ file_record.original_filename }}</div>
+  <div class="card-header d-flex justify-content-between align-items-center gap-2">
+    <span>文本解析预览 - {{ file_record.original_filename }}</span>
+    <div class="d-flex gap-2">
+      <a href="{{ url_for('projects.preview_file', file_id=file_record.id) }}" class="btn btn-sm btn-outline-primary">本地打开</a>
+      <a href="{{ url_for('projects.preview_file', file_id=file_record.id, open_local=0) }}" class="btn btn-sm btn-outline-secondary">网页查看</a>
+      <a href="{{ url_for('projects.download_file', file_id=file_record.id) }}" class="btn btn-sm btn-outline-secondary">下载原文件</a>
+    </div>
+  </div>
   <div class="card-body">
+    {% if local_view_result %}
+    <div class="alert alert-{{ 'success' if local_view_result.opened else 'warning' }} py-2">
+      {{ local_view_result.message }}
+    </div>
+    {% endif %}
     <div class="row g-3">
       <div class="col-md-4"><strong>解析器：</strong>{{ file_record.parsed_document.parser_name }}</div>
       <div class="col-md-4"><strong>文件类型：</strong>{{ file_record.file_ext }}</div>
       <div class="col-md-4"><strong>版本号：</strong>V{{ file_record.version_no }}</div>
+      <div class="col-md-4"><strong>正文长度：</strong>{{ preview.text|length }} 字</div>
+      <div class="col-md-4"><strong>段落数：</strong>{{ preview.paragraphs|length }}</div>
     </div>
     {% if preview.warnings %}
     <div class="alert alert-warning mt-3">

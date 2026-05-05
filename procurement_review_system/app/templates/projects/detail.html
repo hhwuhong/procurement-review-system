@@ -1,173 +1,86 @@
 {% extends "base.html" %}
 {% block content %}
-{% set delete_form_id = 'deleteProjectForm-' ~ project.id %}
-<div class="d-flex justify-content-between align-items-center mb-3">
-  <div>
-    <h3 class="h5 mb-1">{{ project.display_name }}</h3>
-    <div class="text-muted">{{ procurement_types.get(project.procurement_type, project.procurement_type) }} / {{ project.project_code }} / {{ project.status }}</div>
-  </div>
-  <div class="d-flex gap-2">
-    {% if g.current_user.has_role('admin') or g.current_user.has_role('purchase_admin') or project.created_by == g.current_user.id %}
-    <a href="{{ url_for('projects.edit_project', project_id=project.id) }}" class="btn btn-outline-secondary">编辑项目</a>
-    {% endif %}
-    {% if g.current_user.has_role('admin') or g.current_user.has_role('purchase_admin') %}
-    <button
-      type="button"
-      class="btn btn-outline-danger"
-      data-confirm-submit="{{ delete_form_id }}"
-      data-confirm-title="删除项目"
-      data-confirm-message="确认删除项目“{{ project.display_name }}”吗？删除后默认列表、统计和仪表盘中将不再显示该项目。"
-    >
-      删除项目
-    </button>
-    <form method="post" action="{{ url_for('projects.delete_project', project_id=project.id) }}" id="{{ delete_form_id }}" class="d-none">
-      <input type="hidden" name="next" value="{{ url_for('projects.list_projects') }}">
-      <input type="hidden" name="next_on_error" value="{{ url_for('projects.project_detail', project_id=project.id) }}">
-    </form>
-    {% endif %}
-    <a href="{{ url_for('projects.workflow_logs', project_id=project.id) }}" class="btn btn-outline-dark">流程日志</a>
-  </div>
-</div>
+{% set can_manage_project = g.current_user.has_role('admin') or g.current_user.has_role('purchase_admin') or project.created_by == g.current_user.id %}
+{% set can_admin_review = g.current_user.has_role('admin') or g.current_user.has_role('purchase_admin') %}
+{% set is_revision_stage = project.current_status in ['waiting_revision', 'rejected'] %}
+{% set revision_owner_id = project.revision_assignee_id or project.created_by %}
+{% set can_upload_file = (can_manage_project and not is_revision_stage) or (revision_owner_id == g.current_user.id and is_revision_stage) %}
+{% set ai_issue_items = latest_pre_review.items|selectattr('item_type', 'equalto', 'issue')|list if latest_pre_review else [] %}
 
-<div class="card mb-3">
-  <div class="card-body">
-    <div class="workflow-stepbar">
-      {% for key, label in workflow_status_labels.items() %}
-      <div class="workflow-step {% if project.current_status == key %}active{% endif %}">
-        <div class="workflow-step-label">{{ label }}</div>
-      </div>
-      {% endfor %}
+<div class="d-flex flex-column flex-lg-row justify-content-between gap-3 align-items-lg-center mb-3">
+  <div>
+    <h1 class="h4 mb-1">{{ project.display_name }}</h1>
+    <div class="text-muted">
+      {{ project.project_code }} / {{ procurement_types.get(project.procurement_type, project.procurement_type) }} / {{ workflow_status_labels.get(project.current_status, project.status) }}
     </div>
+  </div>
+  <div class="d-flex flex-wrap gap-2">
+    {% if can_manage_project %}
+    <a href="{{ url_for('projects.edit_project', project_id=project.id) }}" class="btn btn-outline-secondary">编辑</a>
+    {% endif %}
+    <a href="{{ url_for('projects.workflow_logs', project_id=project.id) }}" class="btn btn-outline-secondary">流程日志</a>
   </div>
 </div>
 
 <div class="row g-3">
-  <div class="col-lg-7">
-    {% for section in detail_sections %}
+  <div class="col-xl-7">
     <div class="card mb-3">
-      <div class="card-header">{{ section['title'] }}</div>
-      <div class="card-body">
-        <div class="row g-3">
-          {% for label, value in section['items'] %}
-          <div class="col-md-6"><strong>{{ label }}：</strong>{{ value }}</div>
-          {% endfor %}
-        </div>
+      <div class="card-header d-flex justify-content-between align-items-center">
+        <span>采购文件</span>
+        {% if current_review_file %}
+        <span class="badge text-bg-success">已上传</span>
+        {% else %}
+        <span class="badge text-bg-secondary">待上传</span>
+        {% endif %}
       </div>
-    </div>
-    {% endfor %}
-
-    <div class="card mb-3">
-      <div class="card-header">附件与采购文件</div>
       <div class="card-body">
-        <form method="post" action="{{ url_for('projects.upload_file', project_id=project.id) }}" enctype="multipart/form-data" class="row g-3">
-          <div class="col-md-4">
-            <label class="form-label">文件类型</label>
+        {% if can_upload_file %}
+        <form method="post" action="{{ url_for('projects.upload_file', project_id=project.id) }}" enctype="multipart/form-data" class="row g-2 align-items-end mb-3">
+          <div class="col-md-3">
+            <label class="form-label">类型</label>
             <select name="file_type" class="form-select">
-              <option value="main">主采购文件</option>
+              <option value="main" {% if project.current_status not in ['waiting_revision', 'rejected'] %}selected{% endif %}>主采购文件</option>
               <option value="attachment">附件</option>
-              <option value="revision">修订版文件</option>
+              <option value="revision" {% if project.current_status in ['waiting_revision', 'rejected'] %}selected{% endif %}>修订版</option>
             </select>
           </div>
-          <div class="col-md-4">
-            <label class="form-label">选择文件</label>
+          <div class="col-md-7">
+            <label class="form-label">文件</label>
             <input type="file" name="file" class="form-control" required>
           </div>
-          <div class="col-md-4">
-            <label class="form-label">备注</label>
-            <input type="text" name="remark" class="form-control">
-          </div>
-          <div class="col-12">
-            <button class="btn btn-primary">上传文件</button>
+          <div class="col-md-2 d-grid">
+            <button class="btn btn-primary">上传</button>
           </div>
         </form>
-        <hr>
-        <div class="table-responsive">
-          <table class="table align-middle">
-            <thead>
-              <tr>
-                <th>文件名</th>
-                <th>类型</th>
-                <th>版本</th>
-                <th>时间</th>
-                <th>操作</th>
-              </tr>
-            </thead>
-            <tbody>
-              {% for file in files %}
-              <tr>
-                <td>{{ file.original_filename }}</td>
-                <td>
-                  {{ file.file_type }}
-                  {% if file.file_type in ['main', 'revision'] %}
-                  <span class="badge text-bg-light border ms-1">{{ '当前版本' if file.is_current else '历史版本' }}</span>
-                  {% endif %}
-                </td>
-                <td>V{{ file.version_no }}</td>
-                <td>{{ file.created_at.strftime('%Y-%m-%d %H:%M') }}</td>
-                <td>
-                  <a href="{{ url_for('projects.preview_file', file_id=file.id) }}" class="btn btn-sm btn-outline-primary">预览</a>
-                  <a href="{{ url_for('projects.download_file', file_id=file.id) }}" class="btn btn-sm btn-outline-secondary">下载</a>
-                  {% set delete_state = file_delete_states.get(file.id, (False, '文件不可删除')) %}
-                  {% set can_manage_file = g.current_user.has_role('admin') or g.current_user.has_role('purchase_admin') or project.created_by == g.current_user.id or file.uploaded_by == g.current_user.id %}
-                  {% if can_manage_file %}
-                    {% if delete_state[0] %}
-                    <form method="post" action="{{ url_for('projects.delete_file', file_id=file.id) }}" class="d-inline" onsubmit="return confirm('确认删除该文件？删除后不可恢复。');">
-                      <button class="btn btn-sm btn-outline-danger">删除</button>
-                    </form>
-                    {% else %}
-                    <span class="text-muted small ms-2">{{ delete_state[1] }}</span>
-                    {% endif %}
-                  {% endif %}
-                </td>
-              </tr>
-              {% else %}
-              <tr><td colspan="5" class="text-center text-muted">暂无文件</td></tr>
-              {% endfor %}
-            </tbody>
-          </table>
+        {% endif %}
+
+        {% if current_review_file %}
+        <div class="border rounded p-3 bg-light-subtle">
+          <div class="fw-semibold">{{ current_review_file.original_filename }}</div>
+          <div class="small text-muted mb-2">V{{ current_review_file.version_no }} / {{ current_review_file.created_at.strftime('%Y-%m-%d %H:%M') }}</div>
+          <div class="d-flex flex-wrap gap-2">
+            <a href="{{ url_for('projects.preview_file', file_id=current_review_file.id) }}" class="btn btn-sm btn-outline-primary">查看正文</a>
+            <a href="{{ url_for('projects.download_file', file_id=current_review_file.id) }}" class="btn btn-sm btn-outline-secondary">下载文件</a>
+          </div>
         </div>
+        {% else %}
+        <div class="text-muted">请先上传主采购文件。</div>
+        {% endif %}
       </div>
     </div>
 
     <div class="card mb-3">
-      <div class="card-header">人工评审意见</div>
-      <div class="table-responsive">
-        <table class="table table-hover align-middle mb-0">
-          <thead>
-            <tr>
-              <th>评审角色</th>
-              <th>记录类型</th>
-              <th>结论</th>
-              <th>问题说明</th>
-              <th>建议</th>
-              <th>时间</th>
-            </tr>
-          </thead>
-          <tbody>
-            {% for record in review_records %}
-            <tr>
-              <td>{{ role_labels.get(record.review_role, record.review_role) }}</td>
-              <td>{{ '审计确认' if record.record_type == 'audit_confirm' else '评审意见' }}</td>
-              <td>{{ record.conclusion }}</td>
-              <td>{{ record.problem_description or '-' }}</td>
-              <td>{{ record.suggestion or '-' }}</td>
-              <td>{{ record.submitted_at.strftime('%Y-%m-%d %H:%M') }}</td>
-            </tr>
-            {% else %}
-            <tr><td colspan="6" class="text-center text-muted py-4">暂无人工评审记录</td></tr>
-            {% endfor %}
-          </tbody>
-        </table>
+      <div class="card-header d-flex justify-content-between align-items-center">
+        <span>AI 初步评审</span>
+        <span class="badge text-bg-light border">{{ latest_pre_review.status if latest_pre_review else '未开始' }}</span>
       </div>
-    </div>
-  </div>
-
-  <div class="col-lg-5">
-    <div class="card mb-3">
-      <div class="card-header">流程操作</div>
       <div class="card-body">
-        <div class="d-flex flex-wrap gap-2">
-          {% if (g.current_user.has_role('admin') or g.current_user.has_role('purchase_admin')) and project.current_status in ['pending_review', 'ai_pre_review_failed'] %}
+        {% if latest_pre_review and latest_pre_review.status == '失败' %}
+        <div class="alert alert-danger">{{ latest_pre_review.error_message or 'AI 初步评审失败。' }}</div>
+        {% endif %}
+
+        <div class="d-flex flex-wrap gap-2 mb-3">
+          {% if can_admin_review and project.current_status in ['pending_review', 'ai_pre_review_failed'] %}
           <form
             method="post"
             action="{{ url_for('projects.run_ai_pre_review', project_id=project.id) }}"
@@ -175,183 +88,127 @@
             data-ai-stream-action="{{ url_for('projects.run_ai_pre_review_stream', project_id=project.id) }}"
             data-ai-stream-title="AI 初步评审中"
           >
-            <button class="btn btn-primary">执行 AI 初步评审</button>
+            <button class="btn btn-primary">开始 AI 初审</button>
           </form>
           {% endif %}
-
           {% if latest_pre_review %}
-          <a href="{{ url_for('projects.ai_pre_review_result', project_id=project.id) }}" class="btn btn-outline-info">AI 初审结果</a>
-          <a href="{{ url_for('projects.ai_pre_review_document', project_id=project.id) }}" class="btn btn-outline-dark">带高亮文件</a>
+          <a href="{{ url_for('projects.ai_pre_review_result', project_id=project.id) }}" class="btn btn-outline-primary">查看初审结果</a>
+          <a href="{{ url_for('projects.ai_pre_review_document', project_id=project.id) }}" class="btn btn-outline-secondary">查看高亮正文</a>
           {% endif %}
+          {% if latest_batch %}
+          <a href="{{ url_for('reviews.batch_report', batch_id=latest_batch.id) }}" class="btn btn-outline-secondary">评审报告</a>
+          <a href="{{ url_for('reviews.export_batch', batch_id=latest_batch.id) }}" class="btn btn-outline-secondary">导出清单</a>
+          {% endif %}
+        </div>
 
-          {% if (g.current_user.has_role('admin') or g.current_user.has_role('purchase_admin')) and project.current_status == 'pending_assignment' %}
+        {% if latest_pre_review %}
+        <div class="mb-3">{{ latest_pre_review.summary or '暂无摘要' }}</div>
+        <div class="table-responsive">
+          <table class="table table-sm align-middle mb-0">
+            <thead>
+              <tr>
+                <th>需修改段落</th>
+                <th>对应合规点</th>
+                <th>修改建议</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for item in ai_issue_items[:8] %}
+              <tr>
+                <td>{{ item.source_text or item.section or '-' }}</td>
+                <td>{{ item.point_code or '-' }} {{ item.point_name or '' }}</td>
+                <td>{{ item.suggestion or item.problem or '-' }}</td>
+              </tr>
+              {% else %}
+              <tr><td colspan="3" class="text-center text-muted py-3">暂无需修改段落</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        {% else %}
+        <div class="text-muted">上传文件后可发起 AI 初步评审。</div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+
+  <div class="col-xl-5">
+    <div class="card mb-3">
+      <div class="card-header d-flex justify-content-between align-items-center">
+        <span>流程</span>
+        {% if has_project_workflow_config %}
+        <span class="badge text-bg-primary">本项目</span>
+        {% else %}
+        <span class="badge text-bg-secondary">默认</span>
+        {% endif %}
+      </div>
+      <div class="card-body">
+        {% set workflow_preview_interactive = false %}
+        {% include "partials/workflow_flow.html" %}
+        <div class="d-flex flex-wrap gap-2">
+          {% if g.current_user.has_role('admin') and project.current_status in ['draft', 'pending_review', 'ai_pre_review_failed', 'pending_assignment'] %}
+          <a href="{{ url_for('projects.project_workflow_config', project_id=project.id) }}" class="btn btn-outline-dark">配置流程</a>
+          {% endif %}
+          {% if can_admin_review and project.current_status == 'pending_assignment' %}
           <a href="{{ url_for('projects.assign_reviewers', project_id=project.id) }}" class="btn btn-outline-primary">分派评审员</a>
           {% endif %}
-
+          {% if g.current_user.has_role('admin') and project.current_status in ['waiting_revision', 'rejected'] %}
+          <button
+            type="button"
+            class="btn btn-outline-success"
+            data-send-revision-trigger
+            data-action="{{ url_for('projects.send_revision_to_purchaser', project_id=project.id) }}"
+            data-next="{{ request.full_path if request.query_string else request.path }}"
+            data-project-name="{{ project.display_name }} / {{ project.project_code }}"
+            data-current-purchaser-id="{{ project.revision_assignee_id or '' }}"
+          >发送采购员修改</button>
+          {% endif %}
           {% if g.current_user.has_role('finance_reviewer') %}
           <a href="{{ url_for('projects.review_project', project_id=project.id, review_role='finance_reviewer') }}" class="btn btn-outline-secondary">财务评审</a>
           {% endif %}
-
           {% if g.current_user.has_role('legal_reviewer') %}
           <a href="{{ url_for('projects.review_project', project_id=project.id, review_role='legal_reviewer') }}" class="btn btn-outline-secondary">法规评审</a>
           {% endif %}
-
           {% if g.current_user.has_role('audit_reviewer') %}
           <a href="{{ url_for('projects.review_project', project_id=project.id, review_role='audit_reviewer') }}" class="btn btn-outline-secondary">审计评审</a>
-          <a href="{{ url_for('projects.audit_confirm', project_id=project.id) }}" class="btn btn-outline-warning">审计确认</a>
           {% endif %}
-
-          {% if (g.current_user.has_role('admin') or project.created_by == g.current_user.id) %}
-          <a href="{{ url_for('projects.submit_revision', project_id=project.id) }}" class="btn btn-outline-success">采购员修改提交</a>
+          {% if revision_owner_id == g.current_user.id and project.current_status in ['waiting_revision', 'rejected'] %}
+          <a href="{{ url_for('projects.submit_revision', project_id=project.id) }}" class="btn btn-outline-success">提交修改</a>
           {% endif %}
-
-          {% if g.current_user.has_role('admin') or g.current_user.has_role('purchase_admin') %}
+          {% if can_admin_review and project.current_status == 'waiting_admin_confirm' %}
           <a href="{{ url_for('projects.final_confirm', project_id=project.id) }}" class="btn btn-success">最终确认</a>
           {% endif %}
         </div>
       </div>
     </div>
 
-    <div class="card mb-3">
-      <div class="card-header">分派情况</div>
-      <div class="list-group list-group-flush">
-        {% for item in assignments %}
-        <div class="list-group-item">
-          <div class="d-flex justify-content-between">
-            <strong>{{ role_labels.get(item.review_role, item.review_role) }}</strong>
-            <span class="badge text-bg-secondary">{{ item.status }}</span>
-          </div>
-          <div class="small text-muted mt-1">评审员：{{ item.reviewer_name or item.reviewer_id }} / 分派时间：{{ item.assigned_at.strftime('%Y-%m-%d %H:%M') if item.assigned_at else '-' }}</div>
-        </div>
-        {% else %}
-        <div class="list-group-item text-muted">尚未分派评审员</div>
-        {% endfor %}
-      </div>
-    </div>
-
-    <div class="card mb-3">
-      <div class="card-header">AI 初审结果</div>
-      <div class="card-body">
-        {% if compliance_match_diagnostics %}
-        <div class="alert alert-light border small">
-          <div class="fw-semibold mb-1">管理员诊断</div>
-          <div>项目采购类型：{{ compliance_match_diagnostics.procurement_type_raw or '-' }} / 采购方式：{{ compliance_match_diagnostics.procurement_method_raw or '-' }}</div>
-          <div>启用合规点：{{ compliance_match_diagnostics.enabled_total }} 条；采购类型命中：{{ compliance_match_diagnostics.procurement_match_total }} 条；最终适用：{{ compliance_match_diagnostics.matched_total }} 条</div>
-          {% if compliance_match_diagnostics.unmatched_reason %}
-          <div class="text-warning">未命中原因：{{ compliance_match_diagnostics.unmatched_reason }}</div>
-          {% endif %}
-        </div>
-        {% endif %}
-        {% if latest_pre_review %}
-        <div class="mb-2"><strong>AI 状态：</strong>
-          <span class="badge {% if latest_pre_review.status == '成功' %}text-bg-success{% elif latest_pre_review.status == '失败' %}text-bg-danger{% else %}text-bg-warning{% endif %}">
-            {{ latest_pre_review.status }}
-          </span>
-        </div>
-        <div class="small text-muted mb-3">{{ latest_pre_review.summary or '暂无摘要' }}</div>
-        {% if pre_review_context %}
-        <div class="row g-2">
-          <div class="col-6"><div class="border rounded p-2 bg-light">高风险：{{ pre_review_context.issue_stats.high }}</div></div>
-          <div class="col-6"><div class="border rounded p-2 bg-light">问题总数：{{ pre_review_context.issue_stats.total }}</div></div>
-          <div class="col-4"><div class="border rounded p-2 bg-light text-warning">财务：{{ pre_review_context.issue_stats.finance }}</div></div>
-          <div class="col-4"><div class="border rounded p-2 bg-light text-danger">法规：{{ pre_review_context.issue_stats.legal }}</div></div>
-          <div class="col-4"><div class="border rounded p-2 bg-light text-primary">审计：{{ pre_review_context.issue_stats.audit }}</div></div>
-          <div class="col-6"><div class="border rounded p-2 bg-light text-success">合规通过：{{ pre_review_context.compliance_stats.pass }}</div></div>
-          <div class="col-6"><div class="border rounded p-2 bg-light text-danger">合规不通过：{{ pre_review_context.compliance_stats.fail }}</div></div>
-        </div>
-        {% endif %}
-        <div class="d-flex gap-2 mt-3">
-          <a href="{{ url_for('projects.ai_pre_review_result', project_id=project.id) }}" class="btn btn-sm btn-outline-primary">查看 AI 初审结果</a>
-          <a href="{{ url_for('projects.ai_pre_review_document', project_id=project.id) }}" class="btn btn-sm btn-outline-secondary">查看带高亮文件</a>
-          {% if g.current_user.has_role('admin') or g.current_user.has_role('purchase_admin') %}
-          <form
-            method="post"
-            action="{{ url_for('projects.run_ai_pre_review', project_id=project.id) }}"
-            data-ai-stream-form="pre-review"
-            data-ai-stream-action="{{ url_for('projects.run_ai_pre_review_stream', project_id=project.id) }}"
-            data-ai-stream-title="AI 初步评审中"
-          >
-            <button class="btn btn-sm btn-outline-danger">重试 AI 初步评审</button>
-          </form>
-          {% endif %}
-        </div>
-        {% else %}
-        <div class="alert alert-light mb-0">当前项目尚未执行 AI 初步评审。请先上传主采购文件，再由采购管理员执行 AI 初步评审。</div>
-        {% endif %}
-      </div>
-    </div>
-
-    <div class="card mb-3">
-      <div class="card-header">AI 辅助评审（保留原能力）</div>
-      <div class="card-body">
-        <form method="post" action="{{ url_for('reviews.start_review', project_id=project.id) }}" class="row g-3">
-          <div class="col-md-6">
-            <label class="form-label">评审类型</label>
-            <select name="review_type" class="form-select">
-              <option value="初审">初审</option>
-              <option value="复审">复审</option>
-            </select>
-          </div>
-          <div class="col-md-6">
-            <label class="form-label">关联上一批次</label>
-            <select name="source_batch_id" class="form-select">
-              <option value="">请选择</option>
-              {% for batch in batches %}
-              <option value="{{ batch.id }}">{{ batch.batch_no }}</option>
-              {% endfor %}
-            </select>
-          </div>
-          <div class="col-12">
-            <button class="btn btn-danger">开始 AI 辅助评审</button>
-          </div>
-        </form>
-        {% if latest_batch %}
-        <div class="row g-2 mt-3">
-          <div class="col-6"><div class="border rounded p-2 bg-light">合规点总数：{{ compliance_stats.total }}</div></div>
-          <div class="col-6"><div class="border rounded p-2 bg-light text-success">通过：{{ compliance_stats.pass }}</div></div>
-          <div class="col-6"><div class="border rounded p-2 bg-light text-danger">不通过：{{ compliance_stats.fail }}</div></div>
-          <div class="col-6"><div class="border rounded p-2 bg-light text-warning">存疑：{{ compliance_stats.doubt }}</div></div>
-          <div class="col-12 d-flex gap-2">
-            <a href="{{ url_for('reviews.batch_detail', batch_id=latest_batch.id) }}" class="btn btn-sm btn-outline-primary">查看 AI 结果</a>
-            <a href="{{ url_for('reviews.batch_document_view', batch_id=latest_batch.id) }}" class="btn btn-sm btn-outline-secondary">查看带标注文件</a>
-          </div>
-        </div>
-        {% else %}
-        <div class="alert alert-light mt-3 mb-0">可将 AI 评审结果作为人工评审辅助参考，最终结论以人工流程为准。</div>
-        {% endif %}
-      </div>
-    </div>
-
     <div class="card">
-      <div class="card-header">最近流程日志</div>
-      <div class="list-group list-group-flush">
-        {% for item in workflow_logs[:8] %}
-        <div class="list-group-item">
-          <div class="fw-semibold">{{ item.action }}</div>
-          <div class="small text-muted">{{ item.operator_name or '-' }} / {{ item.created_at.strftime('%Y-%m-%d %H:%M') }}</div>
-          <div class="small">{{ item.remarks or '-' }}</div>
+      <div class="card-header">人工评审</div>
+      <div class="card-body">
+        <div class="mb-3">
+          {% for item in assignments %}
+          <div class="d-flex justify-content-between border-bottom py-2">
+            <span>{{ role_labels.get(item.review_role, item.review_role) }}</span>
+            <span class="text-muted">{{ item.reviewer_name or '-' }} / {{ item.status }}</span>
+          </div>
+          {% else %}
+          <div class="text-muted">尚未分派评审员。</div>
+          {% endfor %}
         </div>
-        {% else %}
-        <div class="list-group-item text-muted">暂无流程日志</div>
-        {% endfor %}
+        <div>
+          {% for record in review_records[:5] %}
+          <div class="border rounded p-2 mb-2">
+            <div class="fw-semibold">{{ role_labels.get(record.review_role, record.review_role) }} / {{ record.conclusion }}</div>
+            <div class="small text-muted">{{ record.submitted_at.strftime('%Y-%m-%d %H:%M') }}</div>
+            <div class="small mt-1">{{ record.problem_description or record.reviewer_comment or '-' }}</div>
+          </div>
+          {% else %}
+          <div class="text-muted">暂无人工评审意见。</div>
+          {% endfor %}
+        </div>
       </div>
     </div>
   </div>
 </div>
-
-<div class="modal fade" id="confirmActionModal" tabindex="-1" aria-hidden="true">
-  <div class="modal-dialog modal-dialog-centered">
-    <div class="modal-content">
-      <div class="modal-header">
-        <h5 class="modal-title" id="confirmActionTitle">确认操作</h5>
-        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="关闭"></button>
-      </div>
-      <div class="modal-body" id="confirmActionMessage">确认继续执行当前操作吗？</div>
-      <div class="modal-footer">
-        <button type="button" class="btn btn-light" data-bs-dismiss="modal">取消</button>
-        <button type="button" class="btn btn-danger" id="confirmActionSubmit">确认</button>
-      </div>
-    </div>
-  </div>
-</div>
+{% include "partials/send_revision_modal.html" %}
 {% endblock %}

@@ -2,286 +2,105 @@
 {% block content %}
 {% set can_manage_projects = g.current_user.has_role('admin') or g.current_user.has_role('purchase_admin') %}
 {% set list_next = request.full_path if request.query_string else request.path %}
-{% set advanced_filters_active = filters.status or filters.procurement_type or filters.source_type or filters.date_from or filters.date_to or filters.show_deleted %}
-<div class="project-toolbar-surface mb-3">
-  <form method="get" class="project-toolbar-form">
-    <div class="project-topbar-row">
-      <div class="project-page-title-wrap">
-        <h3 class="h5 mb-0">项目列表</h3>
-      </div>
-      <div class="project-topbar-tools">
-        <div class="project-search-group">
-          <label class="visually-hidden" for="projectKeyword">搜索关键词</label>
-          <input
-            id="projectKeyword"
-            class="form-control form-control-sm project-toolbar-input"
-            name="keyword"
-            value="{{ filters.keyword }}"
-            placeholder="搜索项目名称或编号"
-          >
-          <button class="btn btn-sm btn-primary project-toolbar-btn" type="submit">搜索</button>
-          <a class="btn btn-sm btn-outline-secondary project-toolbar-btn" href="{{ url_for('projects.list_projects') }}">重置</a>
-          <button
-            class="btn btn-sm btn-outline-secondary project-toolbar-btn"
-            type="button"
-            id="toggleAdvancedFilters"
-            data-bs-toggle="collapse"
-            data-bs-target="#advancedProjectFilters"
-            aria-expanded="{{ 'true' if advanced_filters_active else 'false' }}"
-            aria-controls="advancedProjectFilters"
-          >
-            高级筛选
-          </button>
-          {% if advanced_filters_active %}
-          <span class="badge rounded-pill text-bg-primary-subtle text-primary-emphasis">已启用筛选</span>
-          {% endif %}
-          <button
-            class="btn btn-sm btn-outline-secondary project-toolbar-btn"
-            type="button"
-            id="toggleProjectTools"
-            data-bs-toggle="collapse"
-            data-bs-target="#projectToolbarTools"
-            aria-expanded="false"
-            aria-controls="projectToolbarTools"
-          >
-            工具
-          </button>
-        </div>
-      </div>
-    </div>
 
-    <div id="projectToolbarTools" class="collapse project-toolbar-collapse" data-toolbar-tools="1">
-      <div class="project-tools-panel">
-        <div class="project-tools-panel-group">
-          <a href="{{ url_for('projects.import_excel') }}" class="btn btn-sm btn-outline-secondary project-top-action-btn">Excel 导入</a>
-          <a href="{{ url_for('projects.create_project') }}" class="btn btn-sm btn-primary project-top-action-btn project-top-action-primary">手动新建项目</a>
-        </div>
-        <div class="project-tools-panel-group project-tools-per-page">
-          <label class="form-label small text-muted mb-0 project-toolbar-label">每页显示条数</label>
-          <div class="input-group input-group-sm">
-            <input
-              type="number"
-              class="form-control form-control-sm project-toolbar-input"
-              name="per_page"
-              value="{{ per_page }}"
-              min="{{ per_page_min }}"
-              max="{{ per_page_max }}"
-              step="1"
-              inputmode="numeric"
-              aria-label="每页显示条数"
-            >
-            <button class="btn btn-sm btn-outline-primary project-toolbar-btn" type="submit">应用</button>
-          </div>
-        </div>
+<div class="card mb-3">
+  <div class="card-body">
+    <form method="get" class="row g-2 align-items-center">
+      <div class="col-lg-5">
+        <input class="form-control" name="keyword" value="{{ filters.keyword }}" placeholder="搜索项目名称或编号">
       </div>
-    </div>
-
-    <div
-      id="advancedProjectFilters"
-      class="collapse {% if advanced_filters_active %}show{% endif %}"
-      data-active-filters="{{ '1' if advanced_filters_active else '0' }}"
-    >
-      <div class="project-advanced-panel">
-        <div class="row g-3">
-          <div class="col-xl-3 col-lg-4 col-md-6">
-            <label class="form-label small text-muted mb-1">状态</label>
-            <select class="form-select" name="status">
-              <option value="">全部状态</option>
-              {% for key, label in statuses.items() %}
-              <option value="{{ key }}" {% if filters.status == key %}selected{% endif %}>{{ label }}</option>
-              {% endfor %}
-            </select>
-          </div>
-          <div class="col-xl-3 col-lg-4 col-md-6">
-            <label class="form-label small text-muted mb-1">采购类型</label>
-            <select class="form-select" name="procurement_type">
-              <option value="">全部采购类型</option>
-              {% for key, label in procurement_types.items() %}
-              <option value="{{ key }}" {% if filters.procurement_type == key %}selected{% endif %}>{{ label }}</option>
-              {% endfor %}
-            </select>
-          </div>
-          <div class="col-xl-3 col-lg-4 col-md-6">
-            <label class="form-label small text-muted mb-1">项目来源</label>
-            <select class="form-select" name="source_type">
-              <option value="">全部来源</option>
-              {% for key, label in source_types.items() %}
-              <option value="{{ key }}" {% if filters.source_type == key %}selected{% endif %}>{{ label }}</option>
-              {% endfor %}
-            </select>
-          </div>
-          <div class="col-xl-3 col-lg-4 col-md-6">
-            <label class="form-label small text-muted mb-1">开始日期</label>
-            <input type="date" class="form-control" name="date_from" value="{{ filters.date_from }}">
-          </div>
-          <div class="col-xl-3 col-lg-4 col-md-6">
-            <label class="form-label small text-muted mb-1">结束日期</label>
-            <input type="date" class="form-control" name="date_to" value="{{ filters.date_to }}">
-          </div>
-          {% if can_manage_projects %}
-          <div class="col-xl-3 col-lg-4 col-md-6 d-flex align-items-end">
-            <div class="form-check project-list-check mb-1">
-              <input class="form-check-input" type="checkbox" id="showDeleted" name="show_deleted" value="1" {% if filters.show_deleted %}checked{% endif %}>
-              <label class="form-check-label" for="showDeleted">查看已删除项目</label>
-            </div>
-          </div>
-          {% endif %}
-          <div class="col-xl-3 col-lg-4 col-md-6 d-flex align-items-end justify-content-start justify-content-md-end">
-            <button class="btn btn-outline-primary w-100" type="submit">应用筛选</button>
-          </div>
-        </div>
+      <div class="col-lg-2">
+        <select class="form-select" name="status">
+          <option value="">全部状态</option>
+          {% for key, label in status_filter_options.items() %}
+          <option value="{{ key }}" {% if filters.status == key %}selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
       </div>
-    </div>
-  </form>
+      <div class="col-lg-2">
+        <select class="form-select" name="procurement_type">
+          <option value="">全部类型</option>
+          {% for key, label in procurement_types.items() %}
+          <option value="{{ key }}" {% if filters.procurement_type == key %}selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-lg-3 d-flex gap-2 justify-content-lg-end">
+        <button class="btn btn-primary">查询</button>
+        <a class="btn btn-outline-secondary" href="{{ url_for('projects.list_projects') }}">重置</a>
+        {% if can_manage_projects %}
+        <a href="{{ url_for('projects.create_project') }}" class="btn btn-outline-primary">新建</a>
+        <a href="{{ url_for('projects.import_excel') }}" class="btn btn-outline-secondary">导入</a>
+        {% endif %}
+      </div>
+    </form>
+  </div>
 </div>
 
-{% if can_manage_projects %}
-<form method="post" action="{{ url_for('projects.bulk_update_status') }}" id="bulkStatusForm">
-  <input type="hidden" name="next" value="{{ list_next }}">
-</form>
-{% endif %}
-
-<div class="card project-list-main-card">
-  <div class="project-summary-bar border-bottom">
-    <div class="project-summary-metrics">
-      <span class="project-summary-item">共 <strong>{{ pagination.total }}</strong> 个项目</span>
-      <span class="project-summary-item">第 <strong>{{ pagination.page }}</strong>/{{ pagination.pages or 1 }} 页</span>
-      <span class="project-summary-item">当前每页 <strong>{{ per_page }}</strong> 条</span>
-    </div>
-    <div class="project-summary-note">按项目时间倒序</div>
+<div class="card">
+  <div class="card-header d-flex justify-content-between align-items-center">
+    <span>采购文件评审</span>
+    <span class="text-muted small">共 {{ pagination.total }} 个项目</span>
   </div>
-
-{% if can_manage_projects %}
-  <div class="project-table-toolbar border-bottom">
-    <div class="project-table-toolbar-info">
-      <span class="fw-semibold">批量操作</span>
-    </div>
-    <button type="button" class="btn btn-outline-primary btn-sm" data-bs-toggle="modal" data-bs-target="#bulkStatusModal">批量设置状态</button>
-  </div>
-{% endif %}
-
   <div class="table-responsive">
-    <table class="table table-hover align-middle table-sm mb-0 project-list-table">
+    <table class="table table-hover align-middle mb-0">
       <thead>
         <tr>
-          {% if can_manage_projects %}
-          <th class="project-col-check"><input type="checkbox" class="form-check-input" id="selectAllProjects"></th>
-          {% endif %}
-          <th class="project-col-code">项目编号</th>
-          <th class="project-col-info">项目信息</th>
-          <th class="project-col-type">采购类型</th>
-          <th class="project-col-owner">经办信息</th>
-          <th class="project-col-budget">预算金额（万元）</th>
-          <th class="project-col-status">流程状态</th>
-          <th class="project-col-actions">操作</th>
+          <th>项目</th>
+          <th>采购类型</th>
+          <th>状态</th>
+          <th>时间</th>
+          <th class="text-end">操作</th>
         </tr>
       </thead>
       <tbody>
         {% for project in pagination.items %}
-        {% set can_edit_project = g.current_user.has_role('admin') or g.current_user.has_role('purchase_admin') or project.created_by == g.current_user.id %}
-        {% set delete_form_id = 'deleteProjectForm-' ~ project.id %}
-        {% set status_class = 'is-secondary' %}
-        {% if project.current_status in ['completed'] %}
-          {% set status_class = 'is-success' %}
-        {% elif project.current_status in ['ai_pre_review_failed', 'rejected'] %}
-          {% set status_class = 'is-danger' %}
-        {% elif project.current_status in ['pending_review', 'pending_assignment', 'waiting_revision', 'waiting_audit_confirm', 'waiting_admin_confirm'] %}
-          {% set status_class = 'is-warning' %}
-        {% elif project.current_status in ['finance_reviewing', 'legal_reviewing', 'audit_reviewing', 'ai_pre_reviewing'] %}
-          {% set status_class = 'is-info' %}
-        {% endif %}
+        {% set status_label = workflow_status_map.get(project.current_status, project.status) %}
         <tr>
-          {% if can_manage_projects %}
-          <td class="project-col-check">
-            <input
-              type="checkbox"
-              class="form-check-input project-row-checkbox"
-              name="project_ids"
-              value="{{ project.id }}"
-              form="bulkStatusForm"
-            >
-          </td>
-          {% endif %}
           <td>
-            <div class="project-code-text text-nowrap" title="{{ project.project_code }}">{{ project.project_code|project_code_for_list }}</div>
-            <div class="project-table-meta">{{ project.project_date.strftime('%Y-%m-%d %H:%M') if project.project_date else '-' }}</div>
+            <div class="fw-semibold">{{ project.display_name }}</div>
+            <div class="small text-muted">{{ project.project_code }}</div>
           </td>
-          <td>
-            <div class="project-cell-title text-truncate" title="{{ project.display_name }}">{{ project.display_name }}</div>
-            <div class="project-table-meta text-truncate" title="{{ project.category_level1 or '未填写一级目录' }}">{{ project.category_level1 or '未填写一级目录' }}</div>
-            <div class="project-table-note clamp-2" title="{{ project.description or '暂无采购内容说明' }}">{{ project.description or '暂无采购内容说明' }}</div>
-          </td>
-          <td>
-            <div class="d-flex flex-wrap gap-1 mb-1">
-              <span class="badge text-bg-light border">{{ procurement_types.get(project.procurement_type, project.procurement_type) }}</span>
-            </div>
-            <div class="project-table-meta text-truncate" title="{{ project.procurement_method or '-' }}">{{ project.procurement_method or '-' }}</div>
-          </td>
-          <td>
-            <div class="project-cell-title text-truncate" title="{{ project.applicant or project.operator_name or '-' }}">{{ project.applicant or project.operator_name or '-' }}</div>
-            <div class="project-table-meta text-truncate" title="{{ project.department or '未填写部门' }}">{{ project.department or '未填写部门' }}</div>
-          </td>
-          <td>
-            <div class="fw-semibold">{{ '%.2f'|format(project.budget_amount or 0) }}</div>
-            <div class="project-table-meta text-truncate" title="{{ project.approval_ref_no or '无批复文号' }}">{{ project.approval_ref_no or '无批复文号' }}</div>
-          </td>
-          <td>
-            <span class="project-status-badge {{ status_class }}" title="{{ project.status }}">{{ project.status }}</span>
-          </td>
-          <td>
-            <div class="project-actions">
-              <a class="btn btn-sm btn-outline-primary" href="{{ url_for('projects.project_detail', project_id=project.id) }}">详情</a>
-              {% if can_edit_project %}
-              <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('projects.edit_project', project_id=project.id) }}">编辑</a>
+          <td>{{ procurement_types.get(project.procurement_type, project.procurement_type) }}</td>
+          <td><span class="badge text-bg-light border">{{ status_label }}</span></td>
+          <td class="text-muted">{{ project.project_date.strftime('%Y-%m-%d') if project.project_date else '-' }}</td>
+          <td class="text-end">
+            <div class="d-inline-flex flex-wrap gap-1 justify-content-end">
+              <a class="btn btn-sm btn-outline-primary" href="{{ url_for('projects.project_detail', project_id=project.id) }}">进入</a>
+              {% if can_manage_projects and project.current_status in ['pending_review', 'ai_pre_review_failed'] %}
+              <form
+                method="post"
+                action="{{ url_for('projects.run_ai_pre_review', project_id=project.id) }}"
+                data-ai-stream-form="pre-review"
+                data-ai-stream-action="{{ url_for('projects.run_ai_pre_review_stream', project_id=project.id) }}"
+                data-ai-stream-title="AI 初步评审中"
+                class="d-inline"
+              >
+                <button type="submit" class="btn btn-sm btn-outline-secondary">AI 初审</button>
+              </form>
               {% endif %}
-              <div class="dropdown">
-                <button class="btn btn-sm btn-light border dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">更多</button>
-                <ul class="dropdown-menu dropdown-menu-end project-action-menu">
-                  <li><a class="dropdown-item" href="{{ url_for('projects.workflow_logs', project_id=project.id) }}">流程日志</a></li>
-                  {% if can_manage_projects and project.current_status in ['pending_review', 'ai_pre_review_failed'] %}
-                  <li>
-                    <form
-                      method="post"
-                      action="{{ url_for('projects.run_ai_pre_review', project_id=project.id) }}"
-                      data-ai-stream-form="pre-review"
-                      data-ai-stream-action="{{ url_for('projects.run_ai_pre_review_stream', project_id=project.id) }}"
-                      data-ai-stream-title="AI 初步评审中"
-                    >
-                      <button type="submit" class="dropdown-item">执行 AI 初审</button>
-                    </form>
-                  </li>
-                  {% endif %}
-                  {% if can_manage_projects and project.current_status == 'pending_assignment' %}
-                  <li><a class="dropdown-item" href="{{ url_for('projects.assign_reviewers', project_id=project.id) }}">分派评审员</a></li>
-                  {% endif %}
-                  {% if can_manage_projects %}
-                  <li><hr class="dropdown-divider"></li>
-                  <li>
-                    <button
-                      type="button"
-                      class="dropdown-item text-danger"
-                      data-confirm-submit="{{ delete_form_id }}"
-                      data-confirm-title="删除项目"
-                      data-confirm-message="确认删除项目“{{ project.display_name }}”吗？删除后默认列表、统计和仪表盘中将不再显示该项目。"
-                      {% if project.is_deleted %}disabled{% endif %}
-                    >
-                      删除项目
-                    </button>
-                    <form method="post" action="{{ url_for('projects.delete_project', project_id=project.id) }}" id="{{ delete_form_id }}" class="d-none">
-                      <input type="hidden" name="next" value="{{ list_next }}">
-                      <input type="hidden" name="next_on_error" value="{{ list_next }}">
-                    </form>
-                  </li>
-                  {% endif %}
-                </ul>
-              </div>
+              {% if can_manage_projects and project.current_status == 'pending_assignment' %}
+              <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('projects.assign_reviewers', project_id=project.id) }}">分派</a>
+              {% endif %}
+              {% if g.current_user.has_role('admin') and project.current_status in ['draft', 'pending_review', 'ai_pre_review_failed', 'pending_assignment'] %}
+              <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('projects.project_workflow_config', project_id=project.id) }}">流程</a>
+              {% endif %}
+              {% if g.current_user.has_role('admin') and project.current_status in ['waiting_revision', 'rejected'] %}
+              <button
+                type="button"
+                class="btn btn-sm btn-outline-success"
+                data-send-revision-trigger
+                data-action="{{ url_for('projects.send_revision_to_purchaser', project_id=project.id) }}"
+                data-next="{{ list_next }}"
+                data-project-name="{{ project.display_name }} / {{ project.project_code }}"
+                data-current-purchaser-id="{{ project.revision_assignee_id or '' }}"
+              >发送修改</button>
+              {% endif %}
             </div>
           </td>
         </tr>
         {% else %}
-        <tr>
-          <td colspan="{{ 8 if can_manage_projects else 7 }}" class="text-center text-muted py-5">暂无符合条件的项目</td>
-        </tr>
+        <tr><td colspan="5" class="text-center text-muted py-5">暂无项目</td></tr>
         {% endfor %}
       </tbody>
     </table>
@@ -303,52 +122,5 @@
   </ul>
 </nav>
 {% endif %}
-
-{% if can_manage_projects %}
-<div class="modal fade" id="bulkStatusModal" tabindex="-1" aria-hidden="true">
-  <div class="modal-dialog">
-    <div class="modal-content">
-      <div class="modal-header">
-        <h5 class="modal-title">批量设置项目状态</h5>
-        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="关闭"></button>
-      </div>
-      <div class="modal-body">
-        <div class="mb-3">
-          <label class="form-label">目标状态</label>
-          <select class="form-select" name="target_status" form="bulkStatusForm" required>
-            <option value="">请选择</option>
-            {% for key, label in statuses.items() %}
-            <option value="{{ key }}">{{ label }}</option>
-            {% endfor %}
-          </select>
-        </div>
-        <div class="mb-0">
-          <label class="form-label">操作备注</label>
-          <textarea class="form-control" rows="3" name="remark" form="bulkStatusForm" placeholder="可填写批量设置状态的原因或说明。"></textarea>
-        </div>
-      </div>
-      <div class="modal-footer">
-        <button type="button" class="btn btn-light" data-bs-dismiss="modal">取消</button>
-        <button type="submit" class="btn btn-primary" form="bulkStatusForm">确认更新</button>
-      </div>
-    </div>
-  </div>
-</div>
-{% endif %}
-
-<div class="modal fade" id="confirmActionModal" tabindex="-1" aria-hidden="true">
-  <div class="modal-dialog modal-dialog-centered">
-    <div class="modal-content">
-      <div class="modal-header">
-        <h5 class="modal-title" id="confirmActionTitle">确认操作</h5>
-        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="关闭"></button>
-      </div>
-      <div class="modal-body" id="confirmActionMessage">确认继续执行当前操作吗？</div>
-      <div class="modal-footer">
-        <button type="button" class="btn btn-light" data-bs-dismiss="modal">取消</button>
-        <button type="button" class="btn btn-danger" id="confirmActionSubmit">确认</button>
-      </div>
-    </div>
-  </div>
-</div>
+{% include "partials/send_revision_modal.html" %}
 {% endblock %}

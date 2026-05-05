@@ -16,16 +16,19 @@ from flask import (
     url_for,
 )
 
-from app.models import ProjectFile, ProjectImportLog, ReviewAssignment, ReviewBatch, ReviewRecord, User, WorkflowLog
+from app.models import Project, ProjectFile, ProjectImportLog, ReviewAssignment, ReviewBatch, ReviewIssue, ReviewRecord, User, WorkflowLog
 from app.services.ai_pre_review_service import AiPreReviewService
 from app.services.compliance_service import ComplianceService
 from app.services.file_service import FileService
 from app.services.jdy_sync_service import JdySyncService
+from app.services.local_document_viewer_service import LocalDocumentViewerService
 from app.services.log_service import LogService
+from app.services.professional_review_service import ProfessionalReviewService
 from app.services.project_import_service import ProjectImportService
 from app.services.project_service import ProjectService
 from app.services.review_service import ReviewService
 from app.services.workflow_service import WorkflowService
+from app.services.workflow_config_service import WorkflowConfigService
 from app.services.excel_import_service import ExcelImportService
 from app.utils.auth import login_required, role_required
 from app.utils.constants import (
@@ -33,9 +36,12 @@ from app.utils.constants import (
     PROCUREMENT_TYPE_LABELS,
     PROJECT_SOURCE_TYPES,
     REVIEW_CONCLUSIONS,
+    REVIEW_ROLE_ORDER,
     REVIEWER_DECISIONS,
     ROLE_LABELS,
+    WORKFLOW_STATUS_FILTER_LABELS,
     WORKFLOW_STATUS_LABELS,
+    WORKFLOW_STATUS_UPDATE_LABELS,
 )
 
 
@@ -74,7 +80,7 @@ def _get_accessible_file(file_id: int):
 
 def _get_accessible_project(project_id: int):
     query = ProjectService.base_query(user=g.current_user, include_deleted=False)
-    project = query.filter_by(id=project_id).first()
+    project = query.filter(Project.id == project_id).first()
     if not project:
         abort(404)
     return project
@@ -91,6 +97,10 @@ def _get_review_page_context(project):
 
 def _get_latest_pre_review(project):
     return AiPreReviewService().get_latest_pre_review(project.id)
+
+
+def _get_purchaser_options():
+    return [user for user in User.query.order_by(User.full_name.asc()).all() if user.is_active and user.has_role("purchaser")]
 
 
 @project_bp.route("/")
@@ -111,10 +121,12 @@ def list_projects():
     return render_template(
         "projects/list.html",
         pagination=pagination,
-        statuses=WORKFLOW_STATUS_LABELS,
+        status_filter_options=WORKFLOW_STATUS_FILTER_LABELS,
+        status_update_options=WORKFLOW_STATUS_UPDATE_LABELS,
         filters=filters,
         procurement_types=PROCUREMENT_TYPE_LABELS,
         source_types=PROJECT_SOURCE_TYPES,
+        purchaser_options=_get_purchaser_options(),
         per_page=per_page,
         per_page_min=ProjectService.MIN_PER_PAGE,
         per_page_max=ProjectService.MAX_PER_PAGE,
@@ -162,7 +174,7 @@ def create_project():
         "projects/form.html",
         project=None,
         methods=PROCUREMENT_METHODS,
-        statuses=WORKFLOW_STATUS_LABELS,
+        statuses=WORKFLOW_STATUS_UPDATE_LABELS,
         procurement_types=PROCUREMENT_TYPE_LABELS,
         source_types=PROJECT_SOURCE_TYPES,
     )
@@ -187,7 +199,7 @@ def edit_project(project_id):
         "projects/form.html",
         project=project,
         methods=PROCUREMENT_METHODS,
-        statuses=WORKFLOW_STATUS_LABELS,
+        statuses=WORKFLOW_STATUS_UPDATE_LABELS,
         procurement_types=PROCUREMENT_TYPE_LABELS,
         source_types=PROJECT_SOURCE_TYPES,
     )
@@ -264,6 +276,7 @@ def project_detail(project_id):
     )
     batches = ReviewBatch.query.filter_by(project_id=project_id).order_by(ReviewBatch.created_at.desc()).all()
     latest_batch = batches[0] if batches else None
+    latest_issues = []
     compliance_stats = None
     if latest_batch:
         compliance_stats = {
@@ -273,6 +286,14 @@ def project_detail(project_id):
             "doubt": latest_batch.compliance_doubt_count,
             "unmentioned": latest_batch.compliance_unmentioned_count,
         }
+        latest_issues = (
+            ReviewIssue.query.filter_by(review_batch_id=latest_batch.id)
+            .order_by(ReviewIssue.issue_no.asc())
+            .limit(8)
+            .all()
+        )
+    current_main_file = next((item for item in files if item.file_type == "main" and item.is_current), None)
+    current_review_file = current_main_file or next((item for item in files if item.is_current), None)
     review_context = _get_review_page_context(project)
     workflow_logs = WorkflowLog.query.filter_by(project_id=project.id).order_by(WorkflowLog.created_at.desc()).all()
     latest_pre_review = _get_latest_pre_review(project)
@@ -281,12 +302,15 @@ def project_detail(project_id):
     if g.current_user.has_role("admin"):
         compliance_match_diagnostics = ComplianceService.build_project_match_diagnostics(project)
     file_delete_states = {file.id: FileService.can_delete_file(file) for file in files}
+    workflow_config = WorkflowConfigService.get_for_project(project)
     return render_template(
         "projects/detail.html",
         project=project,
         files=files,
+        current_review_file=current_review_file,
         batches=batches,
         latest_batch=latest_batch,
+        latest_issues=latest_issues,
         compliance_stats=compliance_stats,
         detail_sections=ProjectService.build_detail_sections(project),
         assignments=review_context["assignments"],
@@ -299,6 +323,10 @@ def project_detail(project_id):
         pre_review_context=pre_review_context,
         compliance_match_diagnostics=compliance_match_diagnostics,
         file_delete_states=file_delete_states,
+        purchaser_options=_get_purchaser_options(),
+        workflow_config=workflow_config,
+        workflow_nodes=WorkflowConfigService.build_flow_nodes(workflow_config),
+        has_project_workflow_config=WorkflowConfigService.is_project_override(workflow_config),
     )
 
 
@@ -313,6 +341,25 @@ def delete_project(project_id):
         flash(str(exc), "danger")
         return redirect(_resolve_internal_error_next("projects.project_detail", project_id=project_id))
     return redirect(_resolve_internal_next("projects.list_projects"))
+
+
+@project_bp.route("/<int:project_id>/send-revision", methods=["POST"])
+@login_required
+@role_required("admin")
+def send_revision_to_purchaser(project_id):
+    project = _get_accessible_project(project_id)
+    try:
+        WorkflowService.send_revision_to_purchaser(
+            project,
+            g.current_user,
+            request.form.get("purchaser_id", type=int),
+            request.form.get("remarks", ""),
+        )
+        flash("已发送给采购员修改。", "success")
+    except Exception as exc:  # noqa: BLE001
+        flash(str(exc), "danger")
+        return redirect(_resolve_internal_error_next("projects.project_detail", project_id=project.id))
+    return redirect(_resolve_internal_next("projects.project_detail", project_id=project.id))
 
 
 @project_bp.route("/<int:project_id>/ai-pre-review/run", methods=["POST"])
@@ -400,8 +447,22 @@ def ai_pre_review_document(project_id):
         flash("当前项目尚无 AI 初步评审记录。", "warning")
         return redirect(url_for("projects.project_detail", project_id=project.id))
     dimension = request.args.get("dimension", "").strip()
-    highlight_view = AiPreReviewService().build_highlight_view(pre_review, dimension=dimension)
-    context = AiPreReviewService().build_result_context(pre_review)
+    pre_review_service = AiPreReviewService()
+    ReviewService().ensure_parsed(pre_review.file)
+    highlight_view = pre_review_service.build_highlight_view(pre_review, dimension=dimension)
+    context = pre_review_service.build_result_context(pre_review)
+    highlight_items = pre_review_service.get_dimension_items(pre_review, dimension) if dimension else [
+        item for item in pre_review.items if item.item_type == "issue"
+    ]
+    local_view_result = None
+    if request.args.get("open_local", "1") != "0":
+        local_docx = LocalDocumentViewerService.build_highlight_docx(
+            pre_review.file,
+            pre_review.file.parsed_document,
+            highlight_items,
+            title="AI 初审高亮文本",
+        )
+        local_view_result = LocalDocumentViewerService.open_preferred(local_docx)
     return render_template(
         "projects/ai_pre_review_document.html",
         project=project,
@@ -409,6 +470,43 @@ def ai_pre_review_document(project_id):
         highlight_view=highlight_view,
         context=context,
         selected_dimension=dimension,
+        local_view_result=local_view_result,
+    )
+
+
+@project_bp.route("/<int:project_id>/workflow-config", methods=["GET", "POST"])
+@login_required
+@role_required("admin")
+def project_workflow_config(project_id):
+    project = _get_accessible_project(project_id)
+    configurable_statuses = {"draft", "pending_review", "ai_pre_review_failed", "pending_assignment"}
+    if request.method == "POST":
+        try:
+            if project.current_status not in configurable_statuses:
+                raise ValueError("当前项目已进入评审流转，不能再调整项目流程。")
+            if request.form.get("action") == "reset":
+                WorkflowConfigService.reset_project_config(project)
+                flash("已恢复为采购类型默认流程。", "success")
+            else:
+                WorkflowConfigService.save_project_config(project, request.form, session.get("user_id"))
+                flash("项目流程配置已保存。", "success")
+            return redirect(url_for("projects.assign_reviewers", project_id=project.id) if project.current_status == "pending_assignment" else url_for("projects.project_detail", project_id=project.id))
+        except Exception as exc:  # noqa: BLE001
+            flash(str(exc), "danger")
+
+    default_config = WorkflowConfigService.get_for_procurement_type(project.procurement_type)
+    workflow_config = WorkflowConfigService.get_for_project(project)
+    return render_template(
+        "projects/workflow_config.html",
+        project=project,
+        workflow_config=workflow_config,
+        default_config=default_config,
+        enabled_review_roles=WorkflowConfigService.get_enabled_review_roles(project),
+        review_role_order=REVIEW_ROLE_ORDER,
+        role_labels=ROLE_LABELS,
+        workflow_nodes=WorkflowConfigService.build_flow_nodes(workflow_config, include_optional=True),
+        has_project_workflow_config=WorkflowConfigService.is_project_override(workflow_config),
+        can_edit_workflow=project.current_status in configurable_statuses,
     )
 
 
@@ -418,16 +516,21 @@ def ai_pre_review_document(project_id):
 def assign_reviewers(project_id):
     project = _get_accessible_project(project_id)
     latest_pre_review = _get_latest_pre_review(project)
+    workflow_config = WorkflowConfigService.get_for_project(project)
+    enabled_review_roles = WorkflowConfigService.get_enabled_review_roles(project)
     finance_users = [user for user in User.query.order_by(User.full_name.asc()).all() if user.has_role("finance_reviewer")]
     legal_users = [user for user in User.query.order_by(User.full_name.asc()).all() if user.has_role("legal_reviewer")]
     audit_users = [user for user in User.query.order_by(User.full_name.asc()).all() if user.has_role("audit_reviewer")]
+    reviewer_options = {
+        "finance_reviewer": finance_users,
+        "legal_reviewer": legal_users,
+        "audit_reviewer": audit_users,
+    }
     if request.method == "POST":
         try:
-            reviewers = {
-                "finance_reviewer": User.query.get_or_404(request.form.get("finance_reviewer", type=int)),
-                "legal_reviewer": User.query.get_or_404(request.form.get("legal_reviewer", type=int)),
-                "audit_reviewer": User.query.get_or_404(request.form.get("audit_reviewer", type=int)),
-            }
+            reviewers = {}
+            for role in enabled_review_roles:
+                reviewers[role] = User.query.get_or_404(request.form.get(role, type=int))
             WorkflowService.assign_reviewers(project, g.current_user, reviewers, request.form.get("remarks", ""))
             flash("评审员分派完成。", "success")
             return redirect(url_for("projects.project_detail", project_id=project.id))
@@ -439,9 +542,12 @@ def assign_reviewers(project_id):
         project=project,
         latest_pre_review=latest_pre_review,
         pre_review_context=AiPreReviewService().build_result_context(latest_pre_review) if latest_pre_review else None,
-        finance_users=finance_users,
-        legal_users=legal_users,
-        audit_users=audit_users,
+        workflow_config=workflow_config,
+        enabled_review_roles=enabled_review_roles,
+        workflow_nodes=WorkflowConfigService.build_flow_nodes(workflow_config),
+        has_project_workflow_config=WorkflowConfigService.is_project_override(workflow_config),
+        reviewer_options=reviewer_options,
+        role_labels=ROLE_LABELS,
         existing=existing,
     )
 
@@ -487,33 +593,42 @@ def review_project(project_id, review_role):
     ai_items = pre_review_service.get_dimension_items(pre_review, dimension) if pre_review else []
     compliance_items = pre_review_service.get_dimension_compliance(pre_review, dimension) if pre_review else []
     highlight_view = pre_review_service.build_highlight_view(pre_review, dimension=dimension) if pre_review else {"html": "", "annotations": []}
+    review_draft = ProfessionalReviewService.build_review_draft(pre_review, dimension)
+    approved_clause_references = ProfessionalReviewService.find_approved_clause_references(project, ai_items)
     return render_template(
         "projects/review_form.html",
         project=project,
         review_role=review_role,
         role_label=ROLE_LABELS.get(review_role, review_role),
+        dimension=dimension,
         conclusions=REVIEW_CONCLUSIONS,
         reviewer_decisions=REVIEWER_DECISIONS,
         pre_review=pre_review,
         ai_items=ai_items,
         compliance_items=compliance_items,
         highlight_view=highlight_view,
+        review_draft=review_draft,
+        approved_clause_references=approved_clause_references,
     )
 
 
 @project_bp.route("/<int:project_id>/revision", methods=["GET", "POST"])
 @login_required
-@role_required("admin", "purchaser")
+@role_required("purchaser")
 def submit_revision(project_id):
     project = _get_accessible_project(project_id)
     if request.method == "POST":
         try:
             WorkflowService.submit_revision(project, g.current_user, request.form.get("remarks", ""))
-            flash("修改完成，已提交审计确认。", "success")
+            flash("修改完成，已提交采购管理员确认。", "success")
             return redirect(url_for("projects.project_detail", project_id=project.id))
         except Exception as exc:  # noqa: BLE001
             flash(str(exc), "danger")
-    return render_template("projects/revision.html", project=project)
+    return render_template(
+        "projects/revision.html",
+        project=project,
+        current_review_file=FileService.get_current_main_file(project.id),
+    )
 
 
 @project_bp.route("/<int:project_id>/audit-confirm", methods=["GET", "POST"])
@@ -568,6 +683,9 @@ def upload_file(project_id):
     file_type = request.form.get("file_type", "attachment")
     remark = request.form.get("remark", "")
     try:
+        revision_owner_id = project.revision_assignee_id or project.created_by
+        if file_type == "revision" and project.current_status in {"waiting_revision", "rejected"} and revision_owner_id != g.current_user.id:
+            raise ValueError("仅被指定的采购员可上传本轮修订版采购文件。")
         file_record = FileService.save_project_file(project, upload_file, file_type, session["user_id"], remark)
         ReviewService().ensure_parsed(file_record)
         if (
@@ -602,11 +720,16 @@ def upload_file(project_id):
 @login_required
 def preview_file(file_id):
     file_record = _get_accessible_file(file_id)
+    ReviewService().ensure_parsed(file_record)
     preview = ReviewService.preview_parsed_document(file_record)
     if not preview:
         flash("当前文件尚未解析。", "warning")
         return redirect(url_for("projects.project_detail", project_id=file_record.project_id))
-    return render_template("files/preview.html", file_record=file_record, preview=preview)
+    local_view_result = None
+    if request.args.get("open_local", "1") != "0":
+        local_docx = LocalDocumentViewerService.build_parsed_text_docx(file_record, file_record.parsed_document)
+        local_view_result = LocalDocumentViewerService.open_preferred(local_docx)
+    return render_template("files/preview.html", file_record=file_record, preview=preview, local_view_result=local_view_result)
 
 
 @project_bp.route("/files/<int:file_id>/download")
